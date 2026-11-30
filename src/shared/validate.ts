@@ -320,11 +320,11 @@ export function validateCast(doc: CastDocument): CastIssue[] {
 
   if (story) {
     if (!doc.tagline.trim()) {
-      const message = "キャッチコピーを入力してください。";
+      const message = "タイトルを入力してください。";
       issues.push(issue("error", "experience", message, ["cast", "tagline"]));
     }
     if (overLimit(doc.tagline, LIMITS.tagline)) {
-      const message = "キャッチコピーは40文字までです。";
+      const message = "タイトルは40文字までです。";
       issues.push(issue("error", "experience", message, ["cast", "tagline"]));
     }
     if (overLimit(doc.situation, LIMITS.situation)) {

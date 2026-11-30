@@ -744,6 +744,39 @@ describe("足す・消す・並べ替える", () => {
     expect(result && !("refused" in result) && result.ui?.stage).toBe(1);
   });
 
+  it("並べ直しで開いている段階が動いたら、次に入る同じ段階の欄へフォーカスを移す（Zetter の focusRestore と同じ）", () => {
+    const start = ["affinity", "default", "stages", 3, "startValue"];
+    const edited = docOf(applyInput(withAffinity(), start, "10"));
+    const toward = ["affinity", "default", "stages", 3, "speechText"];
+    expect(extrasOf(applyCommit(edited, start, { stage: 3 }, toward))).toEqual({
+      ui: { stage: 1 },
+      focus: { path: ["affinity", "default", "stages", 1, "speechText"], selection: null },
+    });
+  });
+
+  it("段階が動かないときと、次に入るのが同じ段階の欄でないときは、フォーカスを動かさない", () => {
+    const start = ["affinity", "default", "stages", 3, "startValue"];
+    const inStage = ["affinity", "default", "stages", 3, "callText"];
+    expect(extrasOf(applyCommit(withAffinity(), start, { stage: 3 }, inStage))).toEqual({
+      ui: { stage: 3 },
+    });
+    const edited = docOf(applyInput(withAffinity(), start, "10"));
+    const elsewhere = [
+      null,
+      ["affinity", "default", "itemName"],
+      ["affinity", "default", "stages", 2, "callText"],
+      ["affinity", AFFINITY_BASE_SUBJECT, "stages", 3, "callText"],
+      ["affinity", "default", "stages", 3, "unknown"],
+      ["cast", "name"],
+    ];
+    for (const toward of elsewhere) {
+      expect(extrasOf(applyCommit(edited, start, { stage: 3 }, toward))).toEqual({
+        ui: { stage: 1 },
+      });
+    }
+    expect(extrasOf(applyCommit(edited, start, { stage: 3 }))).toEqual({ ui: { stage: 1 } });
+  });
+
   it("開始値でない欄の確定では並べ直さない", () => {
     const doc = withAffinity();
     expect(
@@ -883,7 +916,7 @@ describe("保存したキャストから登場人物に取り込む", () => {
     expect(doc.members[0]?.avatar).toEqual(kept);
   });
 
-  it("性格・設定が空なら、キャッチコピーを写す", () => {
+  it("性格・設定が空なら、タイトルを写す", () => {
     const doc = docOf(importMember(story(), null, source({ persona: "  " }), null).result);
     expect(doc.members[0]?.profile).toBe("霧の夜にだけ灯る喫茶室");
   });

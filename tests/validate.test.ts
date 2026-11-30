@@ -49,17 +49,17 @@ describe("validateCast", () => {
     expect(validateCast(validCast())).toEqual([]);
   });
 
-  it("名前・性格・設定・キャッチコピー（ストーリーのみ）が必須", () => {
+  it("名前・性格・設定・タイトル（ストーリーのみ）が必須", () => {
     const doc = createEmptyCast();
     expect(messages(doc)).toEqual(
       expect.arrayContaining([
         "名前を入力してください。",
         "性格・設定を入力してください。",
-        "キャッチコピーを入力してください。",
+        "タイトルを入力してください。",
       ]),
     );
     doc.mode = "chat";
-    expect(messages(doc)).not.toContain("キャッチコピーを入力してください。");
+    expect(messages(doc)).not.toContain("タイトルを入力してください。");
     expect(missingRequired({ ...validCast(), tagline: "" })).toEqual({
       character: false,
       experience: true,
@@ -84,7 +84,7 @@ describe("validateCast", () => {
       {
         level: "error",
         tab: "experience",
-        message: "キャッチコピーを入力してください。",
+        message: "タイトルを入力してください。",
         path: ["cast", "tagline"],
       },
     ]);
@@ -98,12 +98,12 @@ describe("validateCast", () => {
     expect(messages(doc)).toContain("名前は10文字までです。");
   });
 
-  it("名前・キャッチコピー・いまの状況・このキャストについて・一言セリフの上限", () => {
+  it("名前・タイトル・いまの状況・このキャストについて・一言セリフの上限", () => {
     expect(
       overLimit((doc, value) => void (doc.name = value), 10, "名前は10文字までです。"),
     ).toMatchObject({ level: "error", tab: "character", path: ["cast", "name"] });
     expect(
-      overLimit((doc, value) => void (doc.tagline = value), 40, "キャッチコピーは40文字までです。"),
+      overLimit((doc, value) => void (doc.tagline = value), 40, "タイトルは40文字までです。"),
     ).toMatchObject({ level: "error", tab: "experience", path: ["cast", "tagline"] });
     expect(
       overLimit(
@@ -124,7 +124,7 @@ describe("validateCast", () => {
     ).toMatchObject({ level: "error", tab: "publish", path: ["cast", "hook"] });
   });
 
-  it("雑談モードでは、キャッチコピー・いまの状況・一言セリフを確かめない（Zetter は送らない）", () => {
+  it("雑談モードでは、タイトル・いまの状況・一言セリフを確かめない（Zetter は送らない）", () => {
     const doc = {
       ...validCast(),
       mode: "chat" as const,

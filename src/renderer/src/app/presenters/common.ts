@@ -90,7 +90,7 @@ function fieldLinks(ctx: Context, scope: Path, name: Path) {
   return { copy: copyVM(ctx, path), focus: focusVM(ctx, path) };
 }
 
-type TextOptions = Partial<Omit<TextFieldVM, "name" | "label" | "value">> & {
+type TextOptions = Partial<Omit<TextFieldVM, "name" | "path" | "label" | "value">> & {
   label: string;
   value: string;
 };
@@ -104,6 +104,7 @@ export function textField(
   const { copy, focus } = fieldLinks(ctx, scope, name);
   return {
     name,
+    path: [...scope, ...name],
     ariaLabel: null,
     labelHidden: false,
     placeholder: "",

@@ -58,7 +58,7 @@ export function Sidebar({ vm }: { vm: SidebarVM }) {
         className="input search"
         type="search"
         value={vm.query}
-        placeholder="名前・キャッチコピーで絞り込む"
+        placeholder="名前・タイトルで絞り込む"
         aria-label="キャストを絞り込む"
         onChange={(event) => emit({ type: "library/query", value: event.target.value })}
       />

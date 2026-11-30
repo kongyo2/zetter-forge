@@ -20,7 +20,7 @@ export type FieldEvent =
   | { type: "add"; path: Path }
   | { type: "remove"; path: Path }
   | { type: "move"; path: Path; offset: -1 | 1 }
-  | { type: "commit"; path: Path }
+  | { type: "commit"; path: Path; toward?: Path | null }
   | { type: "pick"; path: Path; files: readonly PickedFile[] }
   | { type: "copy"; path: Path }
   | { type: "mark"; path: Path; done: boolean }

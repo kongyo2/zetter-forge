@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ViewTab } from "../src/renderer/src/app/types";
 import { Root } from "../src/renderer/src/views/Root";
-import { castNamed, mcpInfo, opened, started } from "./helpers/world";
+import { type World, castNamed, loadedCast, mcpInfo, opened, started } from "./helpers/world";
 
 const TABS: ViewTab[] = [
   "character",
@@ -73,6 +73,17 @@ function richCast() {
       gimmick: { text: "合言葉がある", hidden: true },
     },
   });
+}
+
+function occurrences(html: string, pattern: RegExp): number {
+  return html.match(pattern)?.length ?? 0;
+}
+
+function publishPreview(world: World) {
+  const { workspace } = world.vm();
+  if (workspace.kind !== "editor" || workspace.editor.panel.tab !== "publish")
+    throw new Error("見た目・公開のタブを開いていません");
+  return workspace.editor.panel.vm.preview;
 }
 
 describe("画面の部品", () => {
@@ -213,6 +224,94 @@ describe("画面の部品", () => {
     expect(renderToString(<Root mediator={world.mediator} />)).toContain(
       "ほかに保存したキャストがありません。",
     );
+  });
+
+  it("見出しを出さない欄は、空でも書いてあっても、入力欄を同じ入れ物に描く（1 文字目で作り直さない #19）", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    for (const mode of ["story", "chat"] as const) {
+      world.dispatch({ type: "input", path: ["cast", "mode"], value: mode });
+      for (const tab of ["experience", "publish"] as const) {
+        world.dispatch({ type: "editor/tab", tab });
+        const html = renderToString(<Root mediator={world.mediator} />);
+        const hiddenLabels = occurrences(html, /class="field-label visually-hidden"/gu);
+        expect(hiddenLabels).toBeGreaterThan(0);
+        expect(occurrences(html, /<div class="field-row"><(?:input|textarea) /gu)).toBe(
+          hiddenLabels,
+        );
+      }
+    }
+    const publish = renderToString(<Root mediator={world.mediator} />);
+    expect(publish).toMatch(
+      /<div class="field-row"><input[^>]*value="古書店"[^>]*\/><button[^>]*class="copy-button/u,
+    );
+    expect(publish).toMatch(/<div class="field-row"><input[^>]*value=""[^>]*\/><\/div>/u);
+  });
+
+  it("ギャラリーの画像は、絵の枠の中に外すボタンを描く（下の欄に並べて隠さない #19）", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    world.dispatch({ type: "editor/tab", tab: "publish" });
+    const html = renderToString(<Root mediator={world.mediator} />);
+    expect(html).toMatch(
+      /<div class="gallery-frame">(?:<img[^>]*>)?<button[^>]*class="gallery-remove"[^>]*aria-label="ギャラリー画像1を外す"/u,
+    );
+    const caption = /<figcaption>(.*?)<\/figcaption>/su.exec(html)?.[1] ?? "";
+    expect(caption).toContain("1. 10×20");
+    expect(caption).toContain("ぼかす");
+    expect(caption).toContain("ギャラリー画像1をフォルダで見る");
+    expect(caption).toContain("場所をコピー");
+    expect(caption).not.toContain("を外す");
+  });
+
+  it("体験設定の欄を、Zetter のいまの呼び名（タイトル）で描く", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    world.dispatch({ type: "editor/tab", tab: "experience" });
+    const html = renderToString(<Root mediator={world.mediator} />);
+    expect(html).toMatch(/<label[^>]*>タイトル<\/label>/u);
+    expect(html).toContain('placeholder="一覧の見出しに出る、この物語の名前"');
+    expect(html).toContain("キャラの名前とは別です。");
+    expect(html).not.toMatch(/<label[^>]*>キャッチコピー<\/label>/u);
+    expect(html).toMatch(/<label[^>]*>いまの状況<\/label>/u);
+    expect(html).toContain("「プロット設定」");
+  });
+
+  it("一覧カードの見え方は、タイトルを見出しにして、一言セリフ（なければ名前）を添える", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    world.dispatch({ type: "editor/tab", tab: "publish" });
+    expect(renderToString(<Root mediator={world.mediator} />)).toContain(
+      '<div class="preview-text"><strong>雨の日だけ開く古書店</strong><span>……で、話って何？</span></div>',
+    );
+    world.dispatch({ type: "input", path: ["cast", "hook"], value: "" });
+    expect(publishPreview(world)).toMatchObject({ title: "雨の日だけ開く古書店", sub: "灯里" });
+    world.dispatch({ type: "input", path: ["cast", "mode"], value: "chat" });
+    expect(publishPreview(world)).toMatchObject({ title: "灯里", sub: null });
+    world.dispatch({ type: "input", path: ["cast", "name"], value: "" });
+    expect(publishPreview(world)).toMatchObject({ title: "名前未設定", sub: null });
+  });
+
+  it("一覧カードの見え方の絵は、カバーがなければアイコンを使う（ぼかしも、使う絵の設定に合わせる）", async () => {
+    const avatar = { file: "images/avatar-a.jpg", width: 400, height: 400, bytes: 1 };
+    const cover = { file: "images/cover-a.jpg", width: 900, height: 1200, bytes: 1 };
+    const imageUrls = {
+      [avatar.file]: "forge-image://avatar",
+      [cover.file]: "forge-image://cover",
+    };
+    const world = await started([{ name: "灯里" }, { name: "葵" }]);
+    const open = async (folder: string, patch: Parameters<typeof castNamed>[1]) => {
+      world.dispatch({ type: "library/open", folder });
+      world
+        .take("loadCast")
+        .resolve({ ...loadedCast(folder, castNamed("灯里", patch)), imageUrls });
+      await world.flush();
+      world.dispatch({ type: "editor/tab", tab: "publish" });
+    };
+    await open("cast-0", { avatar, avatarBlurred: true });
+    expect(publishPreview(world)).toMatchObject({ src: "forge-image://avatar", blurred: true });
+    await open("cast-1", { avatar, avatarBlurred: true, cover });
+    expect(publishPreview(world)).toMatchObject({ src: "forge-image://cover", blurred: false });
   });
 
   it("切り抜きのダイアログを描ける", async () => {

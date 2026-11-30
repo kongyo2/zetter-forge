@@ -29,6 +29,7 @@ export type HintPart = string | { code: string };
 
 export interface TextFieldVM {
   name: Path;
+  path: Path;
   label: string;
   ariaLabel: string | null;
   labelHidden: boolean;
@@ -449,7 +450,6 @@ export interface PublishTabVM {
     blurred: boolean;
     title: string;
     sub: string | null;
-    hook: string | null;
   };
   chatAvatar: { avatar: ImageFieldVM; blurred: ToggleVM } | null;
   tags: { scope: Path; rows: { index: number; field: TextFieldVM }[]; canAdd: boolean };
