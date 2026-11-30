@@ -915,7 +915,7 @@ function fieldEvent(step: Step, event: FieldEvent): void {
       commit(step, applyMove(doc, event.path, event.offset));
       return;
     case "commit":
-      commit(step, applyCommit(doc, event.path, session.ui));
+      commit(step, applyCommit(doc, event.path, session.ui, event.toward ?? null));
       return;
     case "pick":
       startCrop(step, event.path, event.files);

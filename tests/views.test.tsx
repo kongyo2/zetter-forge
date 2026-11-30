@@ -75,6 +75,10 @@ function richCast() {
   });
 }
 
+function occurrences(html: string, pattern: RegExp): number {
+  return html.match(pattern)?.length ?? 0;
+}
+
 describe("画面の部品", () => {
   it("最初の画面と一覧を描ける", async () => {
     const world = await started([{ name: "灯里", tagline: "雨の日だけ開く" }]);
@@ -213,6 +217,44 @@ describe("画面の部品", () => {
     expect(renderToString(<Root mediator={world.mediator} />)).toContain(
       "ほかに保存したキャストがありません。",
     );
+  });
+
+  it("見出しを出さない欄は、空でも書いてあっても、入力欄を同じ入れ物に描く（1 文字目で作り直さない #19）", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    for (const mode of ["story", "chat"] as const) {
+      world.dispatch({ type: "input", path: ["cast", "mode"], value: mode });
+      for (const tab of ["experience", "publish"] as const) {
+        world.dispatch({ type: "editor/tab", tab });
+        const html = renderToString(<Root mediator={world.mediator} />);
+        const hiddenLabels = occurrences(html, /class="field-label visually-hidden"/gu);
+        expect(hiddenLabels).toBeGreaterThan(0);
+        expect(occurrences(html, /<div class="field-row"><(?:input|textarea) /gu)).toBe(
+          hiddenLabels,
+        );
+      }
+    }
+    const publish = renderToString(<Root mediator={world.mediator} />);
+    expect(publish).toMatch(
+      /<div class="field-row"><input[^>]*value="古書店"[^>]*\/><button[^>]*class="copy-button/u,
+    );
+    expect(publish).toMatch(/<div class="field-row"><input[^>]*value=""[^>]*\/><\/div>/u);
+  });
+
+  it("ギャラリーの画像は、絵の枠の中に外すボタンを描く（下の欄に並べて隠さない #19）", async () => {
+    const world = await started([{ name: "灯里" }]);
+    await opened(world, "cast-0", richCast());
+    world.dispatch({ type: "editor/tab", tab: "publish" });
+    const html = renderToString(<Root mediator={world.mediator} />);
+    expect(html).toMatch(
+      /<div class="gallery-frame">(?:<img[^>]*>)?<button[^>]*class="gallery-remove"[^>]*aria-label="ギャラリー画像1を外す"/u,
+    );
+    const caption = /<figcaption>(.*?)<\/figcaption>/su.exec(html)?.[1] ?? "";
+    expect(caption).toContain("1. 10×20");
+    expect(caption).toContain("ぼかす");
+    expect(caption).toContain("ギャラリー画像1をフォルダで見る");
+    expect(caption).toContain("場所をコピー");
+    expect(caption).not.toContain("を外す");
   });
 
   it("切り抜きのダイアログを描ける", async () => {

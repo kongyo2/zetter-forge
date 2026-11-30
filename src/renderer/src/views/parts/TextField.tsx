@@ -1,4 +1,5 @@
-import { type CSSProperties, Fragment, useId, useRef } from "react";
+import { parsePath, pathText } from "@shared/path";
+import { type CSSProperties, type FocusEvent, Fragment, useId, useRef } from "react";
 
 import type { ChipsVM, HintPart, TextFieldVM } from "../../app/viewModels";
 import { useEmit } from "../chain";
@@ -70,6 +71,7 @@ export function TextField({ vm, className }: { vm: TextFieldVM; className?: stri
 
   const common = {
     id,
+    "data-field": pathText(vm.path),
     "aria-label": vm.ariaLabel ?? undefined,
     "aria-invalid": vm.invalid || undefined,
     "aria-required": vm.required || undefined,
@@ -79,7 +81,13 @@ export function TextField({ vm, className }: { vm: TextFieldVM; className?: stri
     onFocus: () => {
       touched.current = true;
     },
-    onBlur: vm.commitOnBlur ? () => emit({ type: "commit", path: vm.name }) : undefined,
+    onBlur: vm.commitOnBlur
+      ? (event: FocusEvent<Element>) => {
+          const next = event.relatedTarget;
+          const toward = next instanceof HTMLElement ? next.dataset.field : undefined;
+          emit({ type: "commit", path: vm.name, toward: toward ? parsePath(toward) : null });
+        }
+      : undefined,
   };
   const input = vm.multiline ? (
     <textarea
@@ -133,10 +141,10 @@ export function TextField({ vm, className }: { vm: TextFieldVM; className?: stri
       </div>
       {vm.hint ? <Hint parts={vm.hint} /> : null}
       {above ? <Chips vm={above} onChip={onChip} /> : null}
-      {vm.copy && vm.labelHidden ? (
+      {vm.labelHidden ? (
         <div className="field-row">
           {input}
-          <CopyButton vm={vm.copy} name={vm.name} />
+          {vm.copy ? <CopyButton vm={vm.copy} name={vm.name} /> : null}
         </div>
       ) : (
         input

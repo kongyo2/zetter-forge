@@ -58,27 +58,24 @@ function GalleryItem({ vm }: { vm: GalleryItemVM }) {
         {vm.src ? (
           <img src={vm.src} alt="" className={vm.blurred ? "is-blurred" : undefined} />
         ) : null}
-      </div>
-      <figcaption>
-        <span className="gallery-size">{vm.size}</span>
-        <MiniCheck
-          checked={vm.blur.checked}
-          onChange={(checked) => emit({ type: "check", path: vm.blur.name, checked })}
-        >
-          {vm.blur.label}
-        </MiniCheck>
         <EmitButton
           event={{ type: "remove", path: [] }}
-          className="icon-button"
+          className="gallery-remove"
           ariaLabel={`ギャラリー画像${vm.index + 1}を外す`}
           title="外す"
         >
           <IconRemove />
         </EmitButton>
-      </figcaption>
-      {vm.copy || vm.canShowFile ? (
-        <div className="gallery-actions">
-          {vm.copy ? <CopyButton vm={vm.copy} name={[]} label="場所をコピー" /> : null}
+      </div>
+      <figcaption>
+        <span className="gallery-size">{vm.size}</span>
+        <div className="gallery-tools">
+          <MiniCheck
+            checked={vm.blur.checked}
+            onChange={(checked) => emit({ type: "check", path: vm.blur.name, checked })}
+          >
+            {vm.blur.label}
+          </MiniCheck>
           {vm.canShowFile ? (
             <EmitButton
               event={{ type: "show-file", path: [] }}
@@ -90,7 +87,8 @@ function GalleryItem({ vm }: { vm: GalleryItemVM }) {
             </EmitButton>
           ) : null}
         </div>
-      ) : null}
+        {vm.copy ? <CopyButton vm={vm.copy} name={[]} label="場所をコピー" /> : null}
+      </figcaption>
     </figure>
   );
 }

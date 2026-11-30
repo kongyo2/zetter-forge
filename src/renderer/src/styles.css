@@ -2087,15 +2087,17 @@ h3 {
   margin-top: 6px;
 }
 
+/* カードの下の欄（大きさ・ぼかす・場所をコピー）が、いちばん狭い幅でも切れずに収まる幅を下限にする */
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
   gap: 12px;
 }
 
 .gallery-item {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--rule);
@@ -2103,7 +2105,10 @@ h3 {
   background: var(--sheet);
 }
 
+/* 外すボタンを重ねる基準。ぼかした絵のにじみが下の欄にかからないよう、この枠で切る */
 .gallery-frame {
+  position: relative;
+  overflow: hidden;
   aspect-ratio: 13 / 19;
   background: var(--sheet-sunk);
 }
@@ -2115,18 +2120,58 @@ h3 {
   object-fit: contain;
 }
 
+/* 外すボタンは、Zetter の作成画面と同じく絵の右上に重ねる。下の欄に並べると、狭いカードでは
+   はみ出して見えなくなる（#19）。どんな絵の上でも見分けられるよう、紙の色の丸に載せる */
+.gallery-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--rule-strong);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--text);
+}
+
+.gallery-remove:hover {
+  border-color: var(--error);
+  background: var(--error-wash);
+  color: var(--error);
+}
+
+/* 欄は 1 行ずつ縦に積む。横に並べると、カードの幅に収まらない分が切れる */
 .gallery-item figcaption {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 3px 3px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px 8px;
   font-size: 12px;
 }
 
 .gallery-size {
-  flex: 1;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text-2);
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 「ぼかす」の右に、保存した画像だけに出るフォルダのボタン。収まらなければ折り返す（隠さない） */
+.gallery-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: stretch;
+  justify-content: space-between;
+  gap: 0 4px;
+  min-height: 28px;
 }
 
 .mini-check {
@@ -2134,13 +2179,6 @@ h3 {
   align-items: center;
   gap: 3px;
   white-space: nowrap;
-}
-
-.gallery-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 3px 5px 8px;
 }
 
 .gallery-add {

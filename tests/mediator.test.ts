@@ -543,6 +543,32 @@ describe("書き換え", () => {
     expect(world.session().ui.focus).toBeNull();
   });
 
+  it("好感度の開始値を確定して段階が動いたら、次に入った欄へフォーカスを移す頼みを出す", async () => {
+    const world = await started();
+    world.dispatch({ type: "library/new" });
+    world.dispatch({ type: "add", path: ["affinity"] });
+    world.dispatch({ type: "editor/stage", index: 3 });
+    const start = ["affinity", "default", "stages", 3, "startValue"];
+    world.dispatch({ type: "input", path: start, value: "10" });
+    world.dispatch({
+      type: "commit",
+      path: start,
+      toward: ["affinity", "default", "stages", 3, "callText"],
+    });
+    expect(world.session().ui.stage).toBe(1);
+    expect(world.session().ui.focus).toMatchObject({
+      path: ["affinity", "default", "stages", 1, "callText"],
+      selection: null,
+    });
+    world.dispatch({
+      type: "input",
+      path: ["affinity", "default", "stages", 1, "startValue"],
+      value: "12",
+    });
+    world.dispatch({ type: "commit", path: ["affinity", "default", "stages", 1, "startValue"] });
+    expect(world.session().ui.focus).toBeNull();
+  });
+
   it("消したものは「元に戻す」で戻せる（そのあと書き換えたら戻さない）", async () => {
     const world = await started();
     world.dispatch({ type: "library/new" });

@@ -29,6 +29,7 @@ export type HintPart = string | { code: string };
 
 export interface TextFieldVM {
   name: Path;
+  path: Path;
   label: string;
   ariaLabel: string | null;
   labelHidden: boolean;

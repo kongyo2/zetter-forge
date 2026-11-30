@@ -27,6 +27,7 @@ import {
 } from "@shared/cast";
 import type { ImageKind } from "@shared/images";
 import { LIMITS } from "@shared/limits";
+import { samePath } from "@shared/path";
 import { clipUtf16, formatCount, utf16Length } from "@shared/text";
 import {
   limitPartnerSettingsValue,
@@ -759,7 +760,19 @@ export function applyMove(doc: CastDocument, path: Path, offset: -1 | 1): EditRe
   });
 }
 
-export function applyCommit(doc: CastDocument, path: Path, ui: { stage: number }): EditResult {
+function followedStageField(path: Path, toward: Path | null, openStage: number): string | null {
+  if (!toward || toward.length !== 5 || toward[3] !== openStage) return null;
+  if (!samePath(toward.slice(0, 3), path.slice(0, 3))) return null;
+  const field = toward[4];
+  return field === "startValue" || isFieldKey(AFFINITY_STAGE_FIELDS, field) ? field : null;
+}
+
+export function applyCommit(
+  doc: CastDocument,
+  path: Path,
+  ui: { stage: number },
+  toward: Path | null = null,
+): EditResult {
   const [head, subject, field, at, stageField] = path;
   if (head !== "affinity" || field !== "stages" || stageField !== "startValue") return null;
   return edit(doc, (draft) => {
@@ -768,7 +781,11 @@ export function applyCommit(doc: CastDocument, path: Path, ui: { stage: number }
     const open = config.stages[ui.stage];
     sortAffinityStages(config);
     const stage = open ? config.stages.indexOf(open) : ui.stage;
-    return { doc: draft, ui: { stage } };
+    const outcome: EditOutcome = { doc: draft, ui: { stage } };
+    const followed = stage === ui.stage ? null : followedStageField(path, toward, ui.stage);
+    return followed === null
+      ? outcome
+      : { ...outcome, focus: { path: [...path.slice(0, 3), stage, followed], selection: null } };
   });
 }
 
