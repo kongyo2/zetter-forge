@@ -65,7 +65,23 @@ describe("写す項目", () => {
     const labels = transferItems(cast())
       .filter((item) => !item.skip)
       .map((item) => item.label);
-    expect(labels.slice(0, 3)).toEqual(["名前", "性格・設定", "キャッチコピー"]);
+    expect(labels.slice(0, 3)).toEqual(["名前", "性格・設定", "タイトル"]);
+  });
+
+  it("呼び名をタイトルに変えても、場所は cast/tagline のまま（前の版で付けたコピーの記録がそのまま効く）", () => {
+    const item = itemOf(cast(), "cast/tagline");
+    expect(item).toMatchObject({
+      label: "タイトル",
+      path: ["cast", "tagline"],
+      value: "雨の日だけ開く",
+    });
+    const log = normalizeCopyLog({
+      format: COPY_LOG_FORMAT,
+      items: {
+        "cast/tagline": { hash: textHash("雨の日だけ開く"), at: "2026-11-01T00:00:00.000Z" },
+      },
+    });
+    expect(item && transferStatus(item, log)).toBe("done");
   });
 
   it("ストーリーモードは、Zetter の作成画面の欄と同じ順に並べる", () => {
@@ -360,7 +376,7 @@ describe("写す項目", () => {
     ).toEqual(["上限の20字を1字超えています。このまま貼ると Zetter では入りきりません。"]);
   });
 
-  it("雑談モードでは、送られない登場人物・キャッチコピー・好感度を出さない", () => {
+  it("雑談モードでは、送られない登場人物・タイトル・好感度を出さない", () => {
     const doc = cast({
       mode: "chat",
       members: [{ ...createEmptyMember(), name: "葵" }],

@@ -1,4 +1,4 @@
-import { castDisplayTitle } from "@shared/cast";
+import { castCardText } from "@shared/cast";
 import { LIMITS } from "@shared/limits";
 
 import { isZetterUrl } from "../machine";
@@ -52,7 +52,7 @@ export function presentPublish(ctx: Context): PublishTabVM {
   const { doc, session } = ctx;
   const story = doc.mode === "story";
   const scope = ["cast"];
-  const { title, sub } = castDisplayTitle(doc);
+  const card = castCardText(doc);
   return {
     scope,
     status: toggle(
@@ -68,11 +68,10 @@ export function presentPublish(ctx: Context): PublishTabVM {
     }),
     coverBlurred: toggle(["coverBlurred"], "ぼかして表示する", doc.coverBlurred),
     preview: {
-      src: imageSrc(session, doc.cover),
-      blurred: doc.coverBlurred,
-      title: title || "名前未設定",
-      sub: sub || null,
-      hook: story && doc.hook.trim() ? doc.hook : null,
+      src: imageSrc(session, doc.cover ?? doc.avatar),
+      blurred: doc.cover ? doc.coverBlurred : doc.avatarBlurred,
+      title: card.title || "名前未設定",
+      sub: card.sub || null,
     },
     chatAvatar: story ? null : castAvatar(ctx),
     tags: {
@@ -134,7 +133,7 @@ export function presentPublish(ctx: Context): PublishTabVM {
         ["situationVisible"],
         "シチュエーション",
         !doc.situationHidden,
-        "ONにすると詳細ページのシチュエーション欄で誰でも読めます。",
+        "ONにすると詳細ページのシチュエーション欄で誰でも読めます。Zetter の画面では「プロット設定」という名前で出ることがあります。",
       ),
     ],
     live: toggle(

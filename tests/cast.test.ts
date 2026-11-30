@@ -9,6 +9,7 @@ import {
   PARTNER_SETTINGS_FIELDS,
   PARTNER_TIME_CHIPS,
   PLAY_GUIDE_FIELDS,
+  castCardText,
   castDisplayTitle,
   createDefaultAffinityConfig,
   createEmptyCast,
@@ -554,7 +555,7 @@ describe("normalizeCastDocument", () => {
 });
 
 describe("castDisplayTitle", () => {
-  it("ストーリーでキャッチコピーがあれば、それを見出しにして名前を添える（Zetter の castDisplayTitleCore と同じ）", () => {
+  it("ストーリーでタイトルがあれば、それを見出しにして名前を添える（Zetter の castDisplayTitleCore と同じ）", () => {
     expect(
       castDisplayTitle({ mode: "story", tagline: " 雨の日だけ開く古書店 ", name: " 灯里 " }),
     ).toEqual({ title: "雨の日だけ開く古書店", sub: "灯里" });
@@ -567,6 +568,41 @@ describe("castDisplayTitle", () => {
     ).toEqual({ title: "灯里", sub: "" });
     expect(castDisplayTitle({ mode: "story", tagline: "", name: "" })).toEqual({
       title: "",
+      sub: "",
+    });
+  });
+});
+
+describe("castCardText", () => {
+  const story = { mode: "story" as const, tagline: "雨の日だけ開く古書店", name: "灯里", hook: "" };
+
+  it("一覧カードはタイトルを見出しにして、2 行目に一言セリフ（なければ名前）を出す（Zetter の renderCastCharacterCardHtml と同じ）", () => {
+    expect(castCardText(story)).toEqual({ title: "雨の日だけ開く古書店", sub: "灯里" });
+    expect(castCardText({ ...story, hook: " ……で、話って何？ " })).toEqual({
+      title: "雨の日だけ開く古書店",
+      sub: "……で、話って何？",
+    });
+  });
+
+  it("見出しと同じ文は 2 回出さない（一言セリフがタイトルと同じなら名前を出す）", () => {
+    expect(castCardText({ ...story, hook: "雨の日だけ開く古書店" })).toEqual({
+      title: "雨の日だけ開く古書店",
+      sub: "灯里",
+    });
+    expect(castCardText({ ...story, name: "雨の日だけ開く古書店" }).sub).toBe("");
+    expect(castCardText({ ...story, tagline: "", hook: "灯里" })).toEqual({
+      title: "灯里",
+      sub: "",
+    });
+  });
+
+  it("タイトルが空なら名前を見出しにして一言セリフを添える。雑談モードは名前だけ（タイトルと一言セリフは送られない）", () => {
+    expect(castCardText({ ...story, tagline: "　", hook: "いらっしゃい" })).toEqual({
+      title: "灯里",
+      sub: "いらっしゃい",
+    });
+    expect(castCardText({ ...story, mode: "chat", hook: "いらっしゃい" })).toEqual({
+      title: "灯里",
       sub: "",
     });
   });

@@ -179,10 +179,11 @@ export function presentExperience(ctx: Context): ExperienceTabVM {
     story: story
       ? {
           tagline: textField(ctx, scope, ["tagline"], {
-            label: "キャッチコピー",
+            label: "タイトル",
             value: doc.tagline,
-            placeholder: "一言で紹介すると？",
-            ...required(!doc.tagline.trim(), "キャッチコピーを入力してください"),
+            placeholder: "一覧の見出しに出る、この物語の名前",
+            hint: ["キャラの名前とは別です。Zetter で「キャッチコピー」と呼ばれていた欄です。"],
+            ...required(!doc.tagline.trim(), "タイトルを入力してください"),
             ...limit(doc.tagline, LIMITS.tagline),
           }),
           situation: textField(ctx, scope, ["situation"], {
@@ -192,7 +193,7 @@ export function presentExperience(ctx: Context): ExperienceTabVM {
             hint: [
               "舞台となる場所・時間帯と、相手との関係。",
               { code: USER_PLACEHOLDER },
-              " は相手の呼び名に置き換わります。",
+              " は相手の呼び名に置き換わります。Zetter の画面でこの欄が「プロット設定」と出るアカウントでは、世界観・話の進め方・文体なども書けます。",
             ],
             multiline: true,
             rows: 5,

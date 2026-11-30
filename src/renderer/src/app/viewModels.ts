@@ -450,7 +450,6 @@ export interface PublishTabVM {
     blurred: boolean;
     title: string;
     sub: string | null;
-    hook: string | null;
   };
   chatAvatar: { avatar: ImageFieldVM; blurred: ToggleVM } | null;
   tags: { scope: Path; rows: { index: number; field: TextFieldVM }[]; canAdd: boolean };

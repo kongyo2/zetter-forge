@@ -2052,16 +2052,11 @@ h3 {
   line-height: 1.5;
 }
 
+/* 2 行目は一言セリフか名前（どちらも書き手の言葉なので明朝） */
 .preview-text span {
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.preview-text em {
   color: var(--text-2);
   font-family: var(--font-text);
   font-size: 12.5px;
-  font-style: normal;
 }
 
 .tags {

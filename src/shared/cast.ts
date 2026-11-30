@@ -632,6 +632,18 @@ export function castDisplayTitle(doc: Pick<CastDocument, "mode" | "tagline" | "n
   return { title: name, sub: "" };
 }
 
+export function castCardText(doc: Pick<CastDocument, "mode" | "tagline" | "name" | "hook">): {
+  title: string;
+  sub: string;
+} {
+  const { title, sub: name } = castDisplayTitle(doc);
+  const story = doc.mode === "story";
+  const titled = story && doc.tagline.trim() !== "";
+  const hook = story ? doc.hook.trim() : "";
+  const sub = titled && (!hook || hook === title) ? name : hook;
+  return { title, sub: sub === title ? "" : sub };
+}
+
 export function filledPlayGuideFields(guide: PlayGuide): (typeof PLAY_GUIDE_FIELDS)[number][] {
   return PLAY_GUIDE_FIELDS.filter((field) => guide[field.key].text.trim());
 }

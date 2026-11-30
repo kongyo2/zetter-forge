@@ -916,7 +916,7 @@ describe("保存したキャストから登場人物に取り込む", () => {
     expect(doc.members[0]?.avatar).toEqual(kept);
   });
 
-  it("性格・設定が空なら、キャッチコピーを写す", () => {
+  it("性格・設定が空なら、タイトルを写す", () => {
     const doc = docOf(importMember(story(), null, source({ persona: "  " }), null).result);
     expect(doc.members[0]?.profile).toBe("霧の夜にだけ灯る喫茶室");
   });

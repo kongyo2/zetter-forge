@@ -221,7 +221,7 @@ describe("MCP サーバー", () => {
     expect(issues).toContainEqual({
       level: "error",
       tab: "experience",
-      message: "キャッチコピーを入力してください。",
+      message: "タイトルを入力してください。",
       path: "cast/tagline",
     });
   });

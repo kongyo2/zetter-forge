@@ -147,7 +147,6 @@ export function PublishTab({ vm }: { vm: PublishTabVM }) {
               <div className="preview-text">
                 <strong>{vm.preview.title}</strong>
                 {vm.preview.sub ? <span>{vm.preview.sub}</span> : null}
-                {vm.preview.hook ? <em>{vm.preview.hook}</em> : null}
               </div>
               <figcaption className="note">みんなのキャストでの見え方</figcaption>
             </figure>

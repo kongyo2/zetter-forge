@@ -334,7 +334,7 @@ function build(doc: CastDocument): TransferGroup[] {
     doc.mode === DEFAULTS.mode,
   );
   if (story) {
-    builder.text(["cast", "tagline"], "キャッチコピー", doc.tagline, { max: LIMITS.tagline });
+    builder.text(["cast", "tagline"], "タイトル", doc.tagline, { max: LIMITS.tagline });
     builder.text(["cast", "situation"], "いまの状況", doc.situation, { max: LIMITS.situation });
     builder.sectionOf("イントロ");
     const members = sendableMembers(doc);
