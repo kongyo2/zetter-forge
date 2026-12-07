@@ -34,6 +34,18 @@ describe("ギャラリーの画像のカード（#19）", () => {
   });
 });
 
+describe("打つたびに画面全体を測り直さないための CSS", () => {
+  it("窓と編集画面の行の高さは、中身ではなく残りの高さで決める", () => {
+    expect(valuesOf(".app", "grid-template-rows")).toEqual(["minmax(0, 1fr)"]);
+    expect(valuesOf(".editor-body", "grid-template-rows")).toEqual(["minmax(0, 1fr)"]);
+  });
+
+  it("Zetter へ写す項目は、画面の外にあるあいだは並べない", () => {
+    expect(valuesOf(".transfer-item", "content-visibility")).toEqual(["auto"]);
+    expect(valuesOf(".transfer-item", "contain-intrinsic-size")).toEqual(["auto 84px"]);
+  });
+});
+
 describe("編集画面が流れないための CSS", () => {
   it(".workspace は、フォーカスや scrollIntoView で流れない（#8）", () => {
     expect(valuesOf(".workspace", "overflow")).toEqual(["clip"]);

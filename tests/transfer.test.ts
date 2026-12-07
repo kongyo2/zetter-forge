@@ -11,15 +11,18 @@ import {
 import { COPY_LOG_FORMAT, copyLogFile, normalizeCopyLog, textHash } from "@shared/copyLog";
 import { describe, expect, it } from "vitest";
 
+import { applyInput } from "../src/renderer/src/app/edits";
 import { allowance } from "../src/renderer/src/app/presenters/allowance";
 import {
   findTransferItem,
   isCopyable,
   nextTransferItem,
   transferGroups,
+  transferItemAt,
   transferItems,
   transferStatus,
 } from "../src/renderer/src/app/transfer";
+import { AFFINITY_DEFAULT } from "../src/renderer/src/app/types";
 
 function cast(patch: Partial<CastDocument> = {}): CastDocument {
   return {
@@ -580,6 +583,96 @@ describe("写す項目", () => {
   it("見つからない場所は null", () => {
     expect(findTransferItem(cast(), ["cast", "memo"])).toBeNull();
   });
+
+  it("同じ記録のまま値を書き換えて戻しても、そのたびに判定し直す", () => {
+    const log = { "cast/name": { hash: textHash("灯里"), at: "" } };
+    const nameOf = (doc: CastDocument) => {
+      const item = findTransferItem(doc, ["cast", "name"]);
+      if (!item) throw new Error("名前の項目がありません");
+      return item;
+    };
+    const doc = cast();
+    expect(transferStatus(nameOf(doc), log)).toBe("done");
+    expect(transferStatus(nameOf(doc), log)).toBe("done");
+    expect(transferStatus(nameOf({ ...doc, name: "灯" }), log)).toBe("changed");
+    expect(transferStatus(nameOf({ ...doc, name: "灯里" }), log)).toBe("done");
+    expect(transferStatus(nameOf(doc), {})).toBe("todo");
+    expect(transferStatus(nameOf(doc), { "cast/name": { hash: textHash("灯"), at: "" } })).toBe(
+      "changed",
+    );
+  });
+});
+
+describe("写す項目の使い回し", () => {
+  function storyCast(): CastDocument {
+    const aoi = {
+      ...createEmptyMember(),
+      name: "葵",
+      profile: "妹",
+      toneExamples: [{ situation: "朝", example: "おはよう" }],
+    };
+    const saku = { ...createEmptyMember(), name: "朔", profile: "幼なじみ" };
+    return cast({
+      members: [aoi, saku],
+      introScript: [{ kind: "speech", text: "やあ", speakerId: aoi.id }],
+      affinity: {
+        default: createDefaultAffinityConfig(),
+        overrides: {
+          [AFFINITY_BASE_SUBJECT]: createDefaultAffinityConfig(),
+          [saku.id]: { ...createDefaultAffinityConfig(), itemName: "信頼" },
+        },
+      },
+    });
+  }
+  const edited = (doc: CastDocument, path: (string | number)[], value: string): CastDocument => {
+    const result = applyInput(doc, path, value);
+    if (!result || "refused" in result) throw new Error("書き換えられませんでした");
+    return result.doc;
+  };
+  const ofMember = (doc: CastDocument, id: string) =>
+    transferItems(doc).filter((item) => item.path[0] === "members" && item.path[1] === id);
+  const ofSubject = (doc: CastDocument, subject: string) =>
+    transferItems(doc).filter((item) => item.path[0] === "affinity" && item.path[1] === subject);
+
+  it("書き換えていない登場人物と好感度設定の項目は、前に作ったものをそのまま使う", () => {
+    const doc = storyCast();
+    const [aoi, saku] = doc.members.map((member) => member.id) as [string, string];
+    transferItems(doc);
+    const next = edited(doc, ["members", aoi, "profile"], "妹。本が好き");
+    expect(ofMember(next, saku)).toHaveLength(ofMember(doc, saku).length);
+    ofMember(next, saku).forEach((item, index) => expect(item).toBe(ofMember(doc, saku)[index]));
+    expect(ofMember(next, aoi)[0]).not.toBe(ofMember(doc, aoi)[0]);
+    ofSubject(next, saku).forEach((item, index) => expect(item).toBe(ofSubject(doc, saku)[index]));
+    expect(ofSubject(next, saku).length).toBeGreaterThan(0);
+  });
+
+  it("使い回しても、いちから作ったときと同じ並びになる（名前・順番・共通設定が変わったときも）", () => {
+    let doc = storyCast();
+    const [aoi, saku] = doc.members.map((member) => member.id) as [string, string];
+    const steps: [(string | number)[], string][] = [
+      [["cast", "persona"], "古書店の店主。雨の日だけ店を開ける。"],
+      [["members", aoi, "name"], ""],
+      [["members", aoi, "profile"], ""],
+      [["members", aoi, "toneExamples", 0, "situation"], ""],
+      [["members", aoi, "toneExamples", 0, "example"], ""],
+      [["members", saku, "name"], "朔太郎"],
+      [["affinity", AFFINITY_DEFAULT, "itemName"], "信頼"],
+      [["affinity", AFFINITY_DEFAULT, "stages", 1, "freeText"], "少し近い"],
+      [["affinity", saku, "stages", 0, "callText"], "名前で呼ぶ"],
+      [["cast", "name"], "灯"],
+      [["cast", "mode"], "chat"],
+      [["cast", "mode"], "story"],
+      [["members", aoi, "name"], "葵"],
+    ];
+    for (const [path, value] of steps) {
+      doc = edited(doc, path, value);
+      expect(transferGroups(doc)).toEqual(transferGroups(structuredClone(doc)));
+      for (const item of transferItems(structuredClone(doc)))
+        expect(transferItemAt(doc, item.key)).toEqual(item);
+    }
+    expect(transferItemAt(doc, "cast/memo")).toBeNull();
+    expect(transferItemAt(doc, `members/${aoi}/name`)?.value).toBe("葵");
+  });
 });
 
 describe("コピーした記録のファイル", () => {
@@ -613,6 +706,13 @@ describe("コピーした記録のファイル", () => {
     expect(textHash("")).toBe("811c9dc5");
     expect(textHash("a")).toBe("e40c292c");
     expect(textHash("foobar")).toBe("bf9cf968");
+  });
+
+  it("ハッシュは、これまでに copied.json に残した値と変わらない（日本語・絵文字・長い文）", () => {
+    expect(textHash("灯里")).toBe("8a584a16");
+    expect(textHash("🌙")).toBe("d82f5ec6");
+    expect(textHash("\ud83c")).toBe("388226fb");
+    expect(textHash("雨の日だけ開く古書店。".repeat(2000))).toBe("97cce855");
   });
 });
 

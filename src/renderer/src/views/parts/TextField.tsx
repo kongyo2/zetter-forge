@@ -1,5 +1,5 @@
 import { parsePath, pathText } from "@shared/path";
-import { type CSSProperties, type FocusEvent, Fragment, useId, useRef } from "react";
+import { type CSSProperties, type FocusEvent, Fragment, memo, useId, useRef } from "react";
 
 import type { ChipsVM, HintPart, TextFieldVM } from "../../app/viewModels";
 import { useEmit } from "../chain";
@@ -46,7 +46,13 @@ function Chips({ vm, onChip }: { vm: ChipsVM; onChip: (text: string) => void }) 
   );
 }
 
-export function TextField({ vm, className }: { vm: TextFieldVM; className?: string }) {
+export const TextField = memo(function TextField({
+  vm,
+  className,
+}: {
+  vm: TextFieldVM;
+  className?: string;
+}) {
   const emit = useEmit();
   const id = useId();
   const ref = useRef<Element | null>(null);
@@ -161,4 +167,4 @@ export function TextField({ vm, className }: { vm: TextFieldVM; className?: stri
       ) : null}
     </div>
   );
-}
+});

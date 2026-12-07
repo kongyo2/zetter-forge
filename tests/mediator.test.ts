@@ -503,6 +503,28 @@ describe("削除", () => {
 });
 
 describe("書き換え", () => {
+  it("書き換えたあとに元の内容へ戻すと、保存済みの表示に戻る（保存した文書は書き換えない）", async () => {
+    const world = await started([{ name: "灯里" }]);
+    const member = { ...createEmptyMember(), name: "葵", profile: "妹" };
+    await opened(world, "cast-0", castNamed("灯里", { persona: "店主", members: [member] }));
+    const saved = structuredClone(world.session().doc);
+    expect(world.session().dirty).toBe(false);
+    world.dispatch({ type: "input", path: ["cast", "persona"], value: "古書店の店主" });
+    world.dispatch({ type: "input", path: ["members", member.id, "profile"], value: "妹。" });
+    expect(world.session().dirty).toBe(true);
+    expect(world.vm().title).toBe("● 灯里 — Zetter Forge");
+    world.dispatch({ type: "input", path: ["cast", "persona"], value: "店主" });
+    expect(world.session().dirty).toBe(true);
+    world.dispatch({ type: "input", path: ["members", member.id, "profile"], value: "妹" });
+    expect(world.session().dirty).toBe(false);
+    expect(world.vm().title).toBe("灯里 — Zetter Forge");
+    world.dispatch({ type: "add", path: ["tags"] });
+    expect(world.session().dirty).toBe(true);
+    world.dispatch({ type: "remove", path: ["tags", 0] });
+    expect(world.session().dirty).toBe(false);
+    expect(world.session().saved).toEqual(saved);
+  });
+
   it("{{user}} が上限に入りきらないときは、本文を削らずに入れない", async () => {
     const world = await started();
     world.dispatch({ type: "library/new" });

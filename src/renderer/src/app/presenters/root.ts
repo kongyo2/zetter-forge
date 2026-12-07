@@ -6,6 +6,7 @@ import { type CastIssue, type EditorTab, missingRequired } from "@shared/validat
 
 import { issuesOf } from "../checks";
 import { displayTitle, memberLabel } from "../labels";
+import { perArguments, share } from "../memo";
 import {
   type AppState,
   type ImportDialog,
@@ -92,11 +93,17 @@ function castRow(cast: CastSummary): {
   };
 }
 
-function presentSidebar(state: AppState): SidebarVM {
-  const { library, session } = state;
+const presentSidebar = perArguments(function presentSidebar(
+  library: AppState["library"],
+  query: string,
+  now: number,
+  mcp: McpInfo | null,
+  folder: string | null | undefined,
+  dirty: boolean,
+): SidebarVM {
   const listing = library.listing;
   const casts = listing?.casts ?? [];
-  const needle = fold(state.query.trim());
+  const needle = fold(query.trim());
   const shown = needle
     ? casts.filter((cast) => fold(`${cast.name}\n${cast.tagline}`).includes(needle))
     : casts;
@@ -108,33 +115,33 @@ function presentSidebar(state: AppState): SidebarVM {
         : casts.length === 0
           ? { kind: "empty" }
           : shown.length === 0
-            ? { kind: "no-match", query: state.query.trim() }
+            ? { kind: "no-match", query: query.trim() }
             : null;
   return {
     draft:
-      session && session.folder === null
+      folder === null
         ? {
             title: "新しいキャスト",
-            note: session.dirty ? "まだ保存していません" : "保存すると一覧に並びます",
+            note: dirty ? "まだ保存していません" : "保存すると一覧に並びます",
           }
         : null,
-    query: state.query,
+    query,
     status,
     items: shown.map((cast) => {
-      const current = cast.folder === session?.folder;
+      const current = cast.folder === folder;
       return {
         ...castRow(cast),
-        time: relativeTime(cast.updatedAt, state.now),
+        time: relativeTime(cast.updatedAt, now),
         current,
-        dirty: current && !!session?.dirty,
+        dirty: current && dirty,
       };
     }),
     errors: listing?.errors ?? [],
     root: listing?.root ?? "…",
     refreshing: library.status === "loading" && !!listing,
-    mcp: presentMcpLine(state.mcp),
+    mcp: presentMcpLine(mcp),
   };
-}
+});
 
 function presentMcpLine(info: McpInfo | null): SidebarVM["mcp"] {
   if (!info || info.status.state === "off") return null;
@@ -376,12 +383,27 @@ export function presentRoot(state: AppState): RootVM {
   const session = state.session;
   return {
     title: windowTitle(session),
-    sidebar: presentSidebar(state),
+    sidebar: presentSidebar(
+      state.library,
+      state.query,
+      state.now,
+      state.mcp,
+      session ? session.folder : undefined,
+      !!session?.dirty,
+    ),
     workspace: session
       ? { kind: "editor", editor: presentEditor(state, session) }
       : { kind: "welcome", hasCasts: (state.library.listing?.casts.length ?? 0) > 0 },
     dialog: presentDialog(state),
     toasts: presentToasts(state),
     preventUnload: !!session?.dirty,
+  };
+}
+
+export function createRootPresenter(): (state: AppState) => RootVM {
+  let last: { state: AppState; vm: RootVM } | null = null;
+  return (state) => {
+    if (last?.state !== state) last = { state, vm: share(last?.vm, presentRoot(state)) };
+    return last.vm;
   };
 }

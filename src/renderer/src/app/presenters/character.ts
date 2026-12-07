@@ -10,14 +10,9 @@ import {
 } from "@shared/cast";
 import { LIMITS } from "@shared/limits";
 import { formatCount, sumLengths, utf16Length } from "@shared/text";
-import {
-  partnerSettingsLength,
-  settingsShares,
-  settingsUsage,
-  toneShares,
-  type UsageShare,
-} from "@shared/validate";
+import { settingsShares, settingsUsage, toneShares, type UsageShare } from "@shared/validate";
 
+import { partnerLengthOf } from "../checks";
 import { castInk, INKED_CHARACTERS } from "../ink";
 import { memberLabel, memberOrdinal, toneLabel } from "../labels";
 import { MAIN_CHARACTER, type Path } from "../types";
@@ -45,7 +40,7 @@ import {
 
 function partner(ctx: Context, base: Path, settings: PartnerSettings): PartnerVM {
   const scope = [...base, "partnerSettings"];
-  const total = partnerSettingsLength(settings);
+  const total = partnerLengthOf(settings);
   const tone = meterTone(total, LIMITS.partnerSettingsTotal);
   return {
     scope: ["partnerSettings"],

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 
 import type { ExperienceTabVM, IntroPartVM, PersonaVM, PlayGuideVM } from "../../app/viewModels";
 import { Link, useEmit } from "../chain";
@@ -40,7 +40,7 @@ const ABOUT_FORMAT_GUIDE = [
   ["欄全体を色付きにする", "先頭行に [page-bg-yellow] とだけ書く"],
 ] as const;
 
-function Mode({ vm }: { vm: ExperienceTabVM["mode"] }) {
+const Mode = memo(function Mode({ vm }: { vm: ExperienceTabVM["mode"] }) {
   const emit = useEmit();
   return (
     <Section title="モード" description="このキャストの話し方の骨格です。">
@@ -71,9 +71,9 @@ function Mode({ vm }: { vm: ExperienceTabVM["mode"] }) {
       </p>
     </Section>
   );
-}
+});
 
-function IntroLine({ vm }: { vm: IntroPartVM }) {
+const IntroLine = memo(function IntroLine({ vm }: { vm: IntroPartVM }) {
   return (
     <li
       className={vm.speech ? "script-line is-speech" : "script-line"}
@@ -88,7 +88,7 @@ function IntroLine({ vm }: { vm: IntroPartVM }) {
       </div>
     </li>
   );
-}
+});
 
 function StoryIntro({ vm }: { vm: NonNullable<ExperienceTabVM["story"]>["intro"] }) {
   return (
@@ -136,7 +136,7 @@ function ChatIntro({ vm }: { vm: NonNullable<ExperienceTabVM["chat"]> }) {
   );
 }
 
-function PlayGuide({ vm }: { vm: PlayGuideVM }) {
+const PlayGuide = memo(function PlayGuide({ vm }: { vm: PlayGuideVM }) {
   return (
     <Disclosure summary="遊び方シート" hint={vm.summary}>
       <p className="note">
@@ -153,9 +153,9 @@ function PlayGuide({ vm }: { vm: PlayGuideVM }) {
       ))}
     </Disclosure>
   );
-}
+});
 
-function Persona({ vm }: { vm: PersonaVM }) {
+const Persona = memo(function Persona({ vm }: { vm: PersonaVM }) {
   return (
     <li className="row persona-row">
       <div className="row-head">
@@ -175,9 +175,9 @@ function Persona({ vm }: { vm: PersonaVM }) {
       <TextField vm={vm.note} />
     </li>
   );
-}
+});
 
-function Personas({ vm }: { vm: ExperienceTabVM["personas"] }) {
+const Personas = memo(function Personas({ vm }: { vm: ExperienceTabVM["personas"] }) {
   return (
     <Subsection title="この会話でのあなた" meta={<span className="counter">{vm.meta}</span>}>
       <p className="note">
@@ -193,7 +193,7 @@ function Personas({ vm }: { vm: ExperienceTabVM["personas"] }) {
       <AddButton disabled={!vm.canAdd}>ペルソナを追加</AddButton>
     </Subsection>
   );
-}
+});
 
 export function ExperienceTab({ vm }: { vm: ExperienceTabVM }) {
   return (

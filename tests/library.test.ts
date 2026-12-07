@@ -8,7 +8,7 @@ import {
   createEmptyMember,
   createEmptyPlayGuide,
 } from "@shared/cast";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CAST_MISSING,
@@ -33,8 +33,14 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await fs.rm(root, { recursive: true, force: true });
 });
+
+function readsOf(part: string): () => number {
+  const read = vi.spyOn(fs, "readFile");
+  return () => read.mock.calls.filter(([file]) => String(file).includes(part)).length;
+}
 
 function castWithImages(): CastDocument {
   const doc = createEmptyCast();
@@ -115,6 +121,117 @@ describe("saveCast", () => {
     expect(
       (await filesIn(path.join(dir, "images"))).filter((name) => name.startsWith("avatar-")),
     ).toHaveLength(1);
+  });
+
+  it("画像を替えていない保存では、前の版を読み直さない", async () => {
+    let current = await saveCast(root, {
+      folder: null,
+      doc: castWithImages(),
+      pendingImages: { "pending:a": JPEG_A, "pending:m": JPEG_A, "pending:g": JPEG_A },
+      now: new Date("2026-10-01T00:00:00.000Z"),
+    });
+    current = await saveCast(root, {
+      folder: current.folder,
+      doc: { ...current.doc, memo: "1" },
+      pendingImages: {},
+      now: new Date("2026-10-01T00:01:00.000Z"),
+    });
+    const historyReads = readsOf(`${path.sep}history${path.sep}`);
+    const saved = await saveCast(root, {
+      folder: current.folder,
+      doc: { ...current.doc, memo: "2" },
+      pendingImages: {},
+      now: new Date("2026-10-01T00:02:00.000Z"),
+    });
+    expect(historyReads()).toBe(0);
+    const dir = path.join(root, saved.folder);
+    expect(await filesIn(path.join(dir, "history"))).toHaveLength(2);
+    expect(await filesIn(path.join(dir, "images"))).toHaveLength(3);
+  });
+
+  it("前の版が使っている画像は残し、その版が history から消えたら画像も消す", async () => {
+    const start = Date.parse("2026-10-01T00:00:00.000Z");
+    const at = (minutes: number) => new Date(start + minutes * 60_000);
+    let current = await saveCast(root, {
+      folder: null,
+      doc: castWithImages(),
+      pendingImages: { "pending:a": JPEG_A, "pending:m": JPEG_A, "pending:g": JPEG_A },
+      now: at(0),
+    });
+    const dir = path.join(root, current.folder);
+    const oldAvatar = path.basename(current.doc.avatar?.file ?? "");
+    current = await saveCast(root, {
+      folder: current.folder,
+      doc: { ...current.doc, avatar: { file: "pending:new", width: 400, height: 400, bytes: 0 } },
+      pendingImages: { "pending:new": JPEG_B },
+      now: at(1),
+    });
+    const newAvatar = path.basename(current.doc.avatar?.file ?? "");
+    expect(newAvatar).not.toBe(oldAvatar);
+    const later = Array.from({ length: 29 }, (_, index) => index + 2);
+    await later.reduce(async (earlier, minutes) => {
+      await earlier;
+      current = await saveCast(root, {
+        folder: current.folder,
+        doc: { ...current.doc, memo: `rev-${minutes}` },
+        pendingImages: {},
+        now: at(minutes),
+      });
+    }, Promise.resolve());
+    expect(await filesIn(path.join(dir, "history"))).toHaveLength(30);
+    expect(await filesIn(path.join(dir, "images"))).toContain(oldAvatar);
+    current = await saveCast(root, {
+      folder: current.folder,
+      doc: { ...current.doc, memo: "rev-31" },
+      pendingImages: {},
+      now: at(31),
+    });
+    const images = await filesIn(path.join(dir, "images"));
+    expect(await filesIn(path.join(dir, "history"))).toHaveLength(30);
+    expect(images).not.toContain(oldAvatar);
+    expect(images).toContain(newAvatar);
+    expect(images).toHaveLength(3);
+  });
+
+  it("前の版を何度確かめても、変わっていない版は 1 度しか読まない（書き換えられた版は読み直す）", async () => {
+    const start = Date.parse("2026-10-01T00:00:00.000Z");
+    const at = (minutes: number) => new Date(start + minutes * 60_000);
+    let current = await saveCast(root, {
+      folder: null,
+      doc: castWithImages(),
+      pendingImages: { "pending:a": JPEG_A, "pending:m": JPEG_A, "pending:g": JPEG_A },
+      now: at(0),
+    });
+    const dir = path.join(root, current.folder);
+    const oldAvatar = path.basename(current.doc.avatar?.file ?? "");
+    const save = async (minutes: number, patch: Partial<CastDocument>, images = {}) => {
+      current = await saveCast(root, {
+        folder: current.folder,
+        doc: { ...current.doc, ...patch },
+        pendingImages: images,
+        now: at(minutes),
+      });
+    };
+    await save(
+      1,
+      { avatar: { file: "pending:new", width: 400, height: 400, bytes: 0 } },
+      { "pending:new": JPEG_B },
+    );
+    const [firstSnapshot] = await filesIn(path.join(dir, "history"));
+    const snapshot = path.join(dir, "history", firstSnapshot ?? "");
+    const past = new Date(Date.now() - 60_000);
+    await fs.utimes(snapshot, past, past);
+    await save(2, { memo: "2" });
+    const snapshotReads = readsOf(firstSnapshot ?? "");
+    await save(3, { memo: "3" });
+    await save(4, { memo: "4" });
+    expect(snapshotReads()).toBe(0);
+    expect(await filesIn(path.join(dir, "images"))).toContain(oldAvatar);
+
+    const rewritten = JSON.parse(await fs.readFile(snapshot, "utf8")) as CastDocument;
+    await fs.writeFile(snapshot, JSON.stringify({ ...rewritten, avatar: null }), "utf8");
+    await save(5, { memo: "5" });
+    expect(await filesIn(path.join(dir, "images"))).not.toContain(oldAvatar);
   });
 
   it("知らないキーを保存しても読み込んでも残す", async () => {
@@ -306,6 +423,69 @@ describe("listCasts", () => {
     expect(listing.errors).toEqual([
       { folder: "壊れた", message: "cast.json が JSON として読めません。" },
     ]);
+  });
+
+  async function savedNamed(name: string) {
+    const saved = await saveCast(root, {
+      folder: null,
+      doc: { ...createEmptyCast(), name },
+      pendingImages: {},
+    });
+    return { saved, file: path.join(root, saved.folder, "cast.json") };
+  }
+  const names = async () => (await listCasts(root)).casts.map((cast) => cast.doc.name);
+  const rewrite = async (file: string, from: string, to: string, at: Date) => {
+    await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace(from, to), "utf8");
+    await fs.utimes(file, at, at);
+  };
+
+  it("前に読んでから変わっていない cast.json は、読み直さない", async () => {
+    const { file } = await savedNamed("灯里");
+    const past = new Date(Date.now() - 60_000);
+    await fs.utimes(file, past, past);
+    const castReads = readsOf("cast.json");
+    expect(await names()).toEqual(["灯里"]);
+    expect(await names()).toEqual(["灯里"]);
+    expect(await names()).toEqual(["灯里"]);
+    expect(castReads()).toBe(1);
+  });
+
+  it("書き換わった cast.json は読み直す（大きさが同じでも、更新時刻が違えば読み直す）", async () => {
+    const { file } = await savedNamed("灯里");
+    const past = new Date(Date.now() - 60_000);
+    await fs.utimes(file, past, past);
+    expect(await names()).toEqual(["灯里"]);
+    await rewrite(file, "灯里", "葵衣", new Date(past.getTime() + 5_000));
+    expect(await names()).toEqual(["葵衣"]);
+    await rewrite(file, "葵衣", "葵", new Date(past.getTime() + 5_000));
+    expect(await names()).toEqual(["葵"]);
+  });
+
+  it("書いたばかりの cast.json は覚えない（同じ時刻のうちに書き換えられても、古い中身を出さない）", async () => {
+    const { file } = await savedNamed("灯里");
+    const now = new Date();
+    await fs.utimes(file, now, now);
+    expect(await names()).toEqual(["灯里"]);
+    await rewrite(file, "灯里", "葵衣", now);
+    expect(await names()).toEqual(["葵衣"]);
+  });
+
+  it("消えたフォルダは一覧から外し、増えたフォルダと直った cast.json は一覧に足す", async () => {
+    const first = await savedNamed("灯里");
+    const past = new Date(Date.now() - 60_000);
+    await fs.utimes(first.file, past, past);
+    expect(await names()).toEqual(["灯里"]);
+    const broken = path.join(root, "壊れた", "cast.json");
+    await fs.mkdir(path.dirname(broken));
+    await fs.writeFile(broken, "{ broken");
+    await fs.utimes(broken, past, past);
+    expect((await listCasts(root)).errors).toHaveLength(1);
+    expect((await listCasts(root)).errors).toHaveLength(1);
+    await fs.copyFile(first.file, broken);
+    await fs.rm(path.dirname(first.file), { recursive: true });
+    const listing = await listCasts(root);
+    expect(listing.errors).toEqual([]);
+    expect(listing.casts.map((cast) => cast.folder)).toEqual(["壊れた"]);
   });
 });
 

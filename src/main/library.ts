@@ -32,6 +32,9 @@ const IMAGES_DIR = "images";
 const HISTORY_DIR = "history";
 const HISTORY_LIMIT = 30;
 const COPY_LOG_FILE = "copied.json";
+const MTIME_GRANULARITY_MS = 2000;
+const REMEMBERED_CASTS = 2000;
+const REMEMBERED_SNAPSHOTS = 600;
 
 type FromDisk<T> = Omit<T, "imageUrls">;
 
@@ -74,12 +77,47 @@ function hasCastFile(dir: string): Promise<boolean> {
   return exists(path.join(dir, CAST_FILE));
 }
 
+interface FileStamp {
+  size: number;
+  mtimeMs: number;
+}
+
+interface Remembered<T> extends FileStamp {
+  value: T;
+}
+
+type Memory<T> = Map<string, Remembered<T>>;
+
+async function readUnlessUnchanged<T>(
+  memory: Memory<T>,
+  limit: number,
+  file: string,
+  { size, mtimeMs }: FileStamp,
+  read: (file: string) => Promise<T>,
+): Promise<T> {
+  const readAt = Date.now();
+  const known = memory.get(file);
+  memory.delete(file);
+  const unchanged = known?.size === size && known.mtimeMs === mtimeMs;
+  const value = unchanged ? known.value : await read(file);
+  if (!unchanged && readAt - mtimeMs <= MTIME_GRANULARITY_MS) return value;
+  memory.set(file, { size, mtimeMs, value });
+  for (const oldest of memory.keys()) {
+    if (memory.size <= limit) break;
+    memory.delete(oldest);
+  }
+  return value;
+}
+
+const listedCasts: Memory<CastDocument> = new Map();
+const snapshotImages: Memory<string[]> = new Map();
+
 async function requireCastFile(dir: string): Promise<void> {
   if (!(await hasCastFile(dir))) throw castMissing();
 }
 
-async function readCastFile(dir: string): Promise<CastDocument> {
-  const text = await fs.readFile(path.join(dir, CAST_FILE), "utf8");
+async function readCastFile(file: string): Promise<CastDocument> {
+  const text = await fs.readFile(file, "utf8");
   let raw: unknown;
   try {
     raw = JSON.parse(text);
@@ -119,10 +157,18 @@ export async function listCasts(root: string): Promise<CastListing> {
     entries
       .filter((entry) => entry.isDirectory())
       .map(async (entry) => {
-        const dir = path.join(root, entry.name);
-        if (!(await hasCastFile(dir))) return null;
+        const file = path.join(root, entry.name, CAST_FILE);
+        const stat = await fs.stat(file).catch(() => null);
+        if (!stat) return null;
         try {
-          return { cast: stored(entry.name, await readCastFile(dir)) };
+          const doc = await readUnlessUnchanged(
+            listedCasts,
+            REMEMBERED_CASTS,
+            file,
+            stat,
+            readCastFile,
+          );
+          return { cast: stored(entry.name, doc) };
         } catch (error) {
           return { error: { folder: entry.name, message: errorMessage(error) } };
         }
@@ -141,7 +187,7 @@ export async function listCasts(root: string): Promise<CastListing> {
 export async function loadCast(root: string, folder: string): Promise<FromDisk<LoadedCast>> {
   const dir = castDir(root, folder);
   await requireCastFile(dir);
-  const doc = await readCastFile(dir);
+  const doc = await readCastFile(path.join(dir, CAST_FILE));
   return { ...stored(folder, doc), copyLog: await readCopyLog(dir) };
 }
 
@@ -284,16 +330,14 @@ export async function saveCast(root: string, input: SaveCastInput): Promise<From
   const castFile = path.join(dir, CAST_FILE);
   if (await exists(castFile)) {
     const previous = await fs.readFile(castFile, "utf8");
+    const snapshot = path.join(historyDir, `${historyStamp(input.now ?? new Date())}.json`);
     await fs.mkdir(historyDir, { recursive: true });
-    await fs.writeFile(
-      path.join(historyDir, `${historyStamp(input.now ?? new Date())}.json`),
-      previous,
-      "utf8",
-    );
+    snapshotImages.delete(snapshot);
+    await fs.writeFile(snapshot, previous, "utf8");
   }
   await writeJson(castFile, doc);
   await pruneHistory(historyDir);
-  await collectUnusedImages(dir, imagesDir, historyDir);
+  await collectUnusedImages(doc, imagesDir, historyDir);
   return { ...stored(folder, doc), replacedImages };
 }
 
@@ -311,24 +355,43 @@ async function pruneHistory(historyDir: string): Promise<void> {
   await removeAll(historyDir, files.slice(0, Math.max(0, files.length - HISTORY_LIMIT)));
 }
 
-async function collectUnusedImages(
-  dir: string,
-  imagesDir: string,
-  historyDir: string,
-): Promise<void> {
-  const used = new Set(referencedImages(await readCastFile(dir)));
+async function readSnapshotImages(file: string): Promise<string[]> {
+  return referencedImages(normalizeCastDocument(await readJson(file)));
+}
+
+async function imagesInHistory(historyDir: string): Promise<Set<string>> {
   const snapshots = await Promise.all(
     (await historyFiles(historyDir)).map(async (name) => {
+      const file = path.join(historyDir, name);
       try {
-        return referencedImages(normalizeCastDocument(await readJson(path.join(historyDir, name))));
+        return await readUnlessUnchanged(
+          snapshotImages,
+          REMEMBERED_SNAPSHOTS,
+          file,
+          await fs.stat(file),
+          readSnapshotImages,
+        );
       } catch {
         return [];
       }
     }),
   );
-  for (const file of snapshots.flat()) used.add(file);
-  const unused = (await fs.readdir(imagesDir)).filter(
-    (name) => !name.endsWith(".tmp") && !used.has(`${IMAGES_DIR}/${name}`),
+  return new Set(snapshots.flat());
+}
+
+async function collectUnusedImages(
+  doc: CastDocument,
+  imagesDir: string,
+  historyDir: string,
+): Promise<void> {
+  const current = new Set(referencedImages(doc));
+  const leftovers = (await fs.readdir(imagesDir)).filter(
+    (name) => !name.endsWith(".tmp") && !current.has(`${IMAGES_DIR}/${name}`),
   );
-  await removeAll(imagesDir, unused);
+  if (leftovers.length === 0) return;
+  const kept = await imagesInHistory(historyDir);
+  await removeAll(
+    imagesDir,
+    leftovers.filter((name) => !kept.has(`${IMAGES_DIR}/${name}`)),
+  );
 }

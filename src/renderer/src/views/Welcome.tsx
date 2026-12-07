@@ -1,8 +1,10 @@
+import { memo } from "react";
+
 import { EmitButton } from "./parts/basics";
 
 const WELCOME_HEADLINE = "キャストを、手元で育てる。";
 
-export function Welcome({ hasCasts }: { hasCasts: boolean }) {
+export const Welcome = memo(function Welcome({ hasCasts }: { hasCasts: boolean }) {
   return (
     <div className="welcome">
       <h1 className="manuscript" aria-label={WELCOME_HEADLINE}>
@@ -38,4 +40,4 @@ export function Welcome({ hasCasts }: { hasCasts: boolean }) {
       </div>
     </div>
   );
-}
+});

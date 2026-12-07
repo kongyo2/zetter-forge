@@ -698,10 +698,10 @@ describe("removeMember", () => {
         [AFFINITY_BASE_SUBJECT]: createDefaultAffinityConfig(),
       },
     };
-    removeMember(doc, member.id);
-    expect(doc.members).toEqual([]);
-    expect(doc.introScript[0]?.speakerId).toBeNull();
-    expect(Object.keys(doc.affinity.overrides)).toEqual([AFFINITY_BASE_SUBJECT]);
+    const next = removeMember(doc, member.id);
+    expect(next.members).toEqual([]);
+    expect(next.introScript[0]?.speakerId).toBeNull();
+    expect(Object.keys(next.affinity?.overrides ?? {})).toEqual([AFFINITY_BASE_SUBJECT]);
   });
 
   it("好感度がなくても外せて、ほかの人の話者指定は残す", () => {
@@ -712,10 +712,33 @@ describe("removeMember", () => {
       members: [aoi, saku],
       introScript: [{ kind: "speech" as const, text: "やあ", speakerId: saku.id }],
     };
-    removeMember(doc, aoi.id);
-    expect(doc.members).toEqual([saku]);
-    expect(doc.introScript[0]?.speakerId).toBe(saku.id);
-    expect(doc.affinity).toBeNull();
+    const next = removeMember(doc, aoi.id);
+    expect(next.members).toEqual([saku]);
+    expect(next.introScript[0]?.speakerId).toBe(saku.id);
+    expect(next.affinity).toBeNull();
+  });
+
+  it("元の文書は書き換えず、関係のない枝はそのまま使い回す", () => {
+    const aoi = { ...createEmptyMember(), name: "葵" };
+    const saku = { ...createEmptyMember(), name: "朔" };
+    const narration = { kind: "narration" as const, text: "雨。", speakerId: null };
+    const speech = { kind: "speech" as const, text: "やあ", speakerId: aoi.id };
+    const doc = {
+      ...createEmptyCast(),
+      members: [aoi, saku],
+      introScript: [narration, speech],
+      affinity: {
+        default: createDefaultAffinityConfig(),
+        overrides: { [aoi.id]: createDefaultAffinityConfig() },
+      },
+    };
+    const next = removeMember(doc, aoi.id);
+    expect(doc.members).toEqual([aoi, saku]);
+    expect(speech.speakerId).toBe(aoi.id);
+    expect(Object.keys(doc.affinity.overrides)).toEqual([aoi.id]);
+    expect(next.members[0]).toBe(saku);
+    expect(next.introScript[0]).toBe(narration);
+    expect(next.affinity?.default).toBe(doc.affinity.default);
   });
 });
 

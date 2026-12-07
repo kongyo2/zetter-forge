@@ -31,7 +31,7 @@ export interface Session {
   key: number;
   folder: string | null;
   doc: CastDocument;
-  savedJson: string;
+  saved: CastDocument;
   dirty: boolean;
   revision: number;
   imageUrls: Record<string, string>;

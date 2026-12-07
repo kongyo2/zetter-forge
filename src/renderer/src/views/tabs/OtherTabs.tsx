@@ -1,3 +1,6 @@
+import { memo } from "react";
+
+import type { Path } from "../../app/types";
 import type { GalleryItemVM, LorebookTabVM, MemoTabVM, PublishTabVM } from "../../app/viewModels";
 import { Link, useEmit } from "../chain";
 import {
@@ -15,6 +18,8 @@ import {
 import { IconFolder, IconPlus, IconRemove } from "../parts/icons";
 import { FilePicker, ImageField } from "../parts/ImageField";
 import { TextField } from "../parts/TextField";
+
+const HERE: Path = [];
 
 function Lorebooks({ vm }: { vm: LorebookTabVM }) {
   return (
@@ -50,13 +55,19 @@ export function LorebookTab({ vm }: { vm: LorebookTabVM }) {
   );
 }
 
-function GalleryItem({ vm }: { vm: GalleryItemVM }) {
+const GalleryItem = memo(function GalleryItem({ vm }: { vm: GalleryItemVM }) {
   const emit = useEmit();
   return (
     <figure className="gallery-item">
       <div className="gallery-frame">
         {vm.src ? (
-          <img src={vm.src} alt="" className={vm.blurred ? "is-blurred" : undefined} />
+          <img
+            src={vm.src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className={vm.blurred ? "is-blurred" : undefined}
+          />
         ) : null}
         <EmitButton
           event={{ type: "remove", path: [] }}
@@ -87,11 +98,11 @@ function GalleryItem({ vm }: { vm: GalleryItemVM }) {
             </EmitButton>
           ) : null}
         </div>
-        {vm.copy ? <CopyButton vm={vm.copy} name={[]} label="場所をコピー" /> : null}
+        {vm.copy ? <CopyButton vm={vm.copy} name={HERE} label="場所をコピー" /> : null}
       </figcaption>
     </figure>
   );
-}
+});
 
 function Tags({ vm }: { vm: PublishTabVM["tags"] }) {
   return (

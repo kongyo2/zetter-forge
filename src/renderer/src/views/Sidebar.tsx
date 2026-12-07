@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import type { SidebarVM } from "../app/viewModels";
 import { useEmit } from "./chain";
 import { CastLine, EmitButton } from "./parts/basics";
@@ -35,7 +37,7 @@ function Status({ vm }: { vm: NonNullable<SidebarVM["status"]> }) {
   }
 }
 
-export function Sidebar({ vm }: { vm: SidebarVM }) {
+export const Sidebar = memo(function Sidebar({ vm }: { vm: SidebarVM }) {
   const emit = useEmit();
   return (
     <aside className="sidebar">
@@ -121,4 +123,4 @@ export function Sidebar({ vm }: { vm: SidebarVM }) {
       </div>
     </aside>
   );
-}
+});

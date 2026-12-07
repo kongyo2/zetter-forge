@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, memo, useRef } from "react";
 
 import type { Path, PickedFile } from "../../app/types";
 import type { ImageFieldVM } from "../../app/viewModels";
@@ -35,7 +35,7 @@ export function FilePicker({
   );
 }
 
-export function ImageField({ vm }: { vm: ImageFieldVM }) {
+export const ImageField = memo(function ImageField({ vm }: { vm: ImageFieldVM }) {
   const button = useRef<HTMLButtonElement | null>(null);
   useFocusRequest(vm.focus, button, (element) => element.focus());
   return (
@@ -79,4 +79,4 @@ export function ImageField({ vm }: { vm: ImageFieldVM }) {
       ) : null}
     </div>
   );
-}
+});

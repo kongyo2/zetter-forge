@@ -86,4 +86,51 @@ describe("字数の数え方", () => {
     expect(formatCount(1234567)).toBe("1,234,567");
     expect(formatCount(Number.NaN)).toBe("0");
   });
+
+  it("コードポイントの数は、サロゲートペアの並びがどうでも Array.from と同じになる", () => {
+    const texts = [
+      "🌙a",
+      "a🌙",
+      "🌙🌙",
+      "a🌙b✨c",
+      "\ud83c",
+      "\udf19",
+      "\ud83c\ud83c\udf19",
+      "\udf19\ud83c",
+      "\ud83c\udf19\udf19",
+      "灯\ud83c里",
+    ];
+    for (const text of texts) expect(codePointLength(text)).toBe(Array.from(text).length);
+  });
+
+  it("件数の区切り方は、どの数でも toLocaleString と同じになる", () => {
+    const counts = [
+      1,
+      9,
+      10,
+      99,
+      100,
+      1000,
+      1001,
+      9999,
+      10000,
+      99999,
+      100000,
+      999999,
+      1000000,
+      12345678,
+      1234567890,
+      999999999999,
+      Number.MAX_SAFE_INTEGER,
+      -1,
+      -1234,
+      0.5,
+      1234.5,
+      1e21,
+      -0,
+      Number.POSITIVE_INFINITY,
+    ];
+    for (const count of counts)
+      expect(formatCount(count)).toBe(Number(count || 0).toLocaleString("ja-JP"));
+  });
 });

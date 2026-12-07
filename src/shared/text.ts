@@ -1,9 +1,20 @@
+const JA_NUMBER = new Intl.NumberFormat("ja-JP");
+
 export function utf16Length(value: string): number {
   return value.length;
 }
 
 export function codePointLength(value: string): number {
-  return Array.from(value).length;
+  let count = value.length;
+  for (let index = 0; index + 1 < value.length; index += 1) {
+    const lead = value.charCodeAt(index);
+    if (lead < 0xd800 || lead > 0xdbff) continue;
+    const trail = value.charCodeAt(index + 1);
+    if (trail < 0xdc00 || trail > 0xdfff) continue;
+    count -= 1;
+    index += 1;
+  }
+  return count;
 }
 
 export function clipUtf16(value: string, max: number): string {
@@ -14,7 +25,13 @@ export function clipUtf16(value: string, max: number): string {
 }
 
 export function formatCount(count: number): string {
-  return Number(count || 0).toLocaleString("ja-JP");
+  const value = Number(count || 0);
+  if (!Number.isSafeInteger(value) || value < 0) return JA_NUMBER.format(value);
+  const digits = String(value);
+  let text = digits.slice(0, digits.length % 3 || 3);
+  for (let index = text.length; index < digits.length; index += 3)
+    text += `,${digits.slice(index, index + 3)}`;
+  return text;
 }
 
 export function sumLengths(items: readonly { length: number }[]): number {

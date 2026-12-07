@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Mediator } from "../app/mediator";
-import { presentRoot } from "../app/presenters/root";
+import { createRootPresenter } from "../app/presenters/root";
 import type { RootVM, ToastVM } from "../app/viewModels";
 import { ChainRoot, useEmit } from "./chain";
 import { Dialog } from "./Dialogs";
@@ -10,7 +10,7 @@ import { EmitButton } from "./parts/basics";
 import { Sidebar } from "./Sidebar";
 import { Welcome } from "./Welcome";
 
-function Toasts({ vms }: { vms: ToastVM[] }) {
+const Toasts = memo(function Toasts({ vms }: { vms: ToastVM[] }) {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {vms.map((toast) => (
@@ -25,7 +25,7 @@ function Toasts({ vms }: { vms: ToastVM[] }) {
       ))}
     </div>
   );
-}
+});
 
 function RootView({ vm }: { vm: RootVM }) {
   const emit = useEmit();
@@ -65,8 +65,9 @@ function RootView({ vm }: { vm: RootVM }) {
 }
 
 export function Root({ mediator }: { mediator: Mediator }) {
-  const state = useSyncExternalStore(mediator.subscribe, mediator.getState, mediator.getState);
-  const vm = useMemo(() => presentRoot(state), [state]);
+  const [present] = useState(createRootPresenter);
+  const getVM = () => present(mediator.getState());
+  const vm = useSyncExternalStore(mediator.subscribe, getVM, getVM);
   return (
     <ChainRoot onEvent={mediator.dispatch}>
       <RootView vm={vm} />

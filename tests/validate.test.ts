@@ -49,6 +49,36 @@ describe("validateCast", () => {
     expect(validateCast(validCast())).toEqual([]);
   });
 
+  it("数え直しを省くために結果を覚えさせても、同じ指摘になる", () => {
+    const doc = validCast();
+    const member = { ...createEmptyMember(), name: "葵" };
+    member.partnerSettings.freeform = "あ".repeat(5001);
+    member.toneExamples = [{ situation: "朝", example: "お".repeat(10001) }];
+    doc.members = [member, { ...createEmptyMember(), partnerSettings: member.partnerSettings }];
+    doc.affinity = {
+      default: { ...createDefaultAffinityConfig(), itemName: "" },
+      overrides: { [member.id]: { ...createDefaultAffinityConfig(), maxValue: 0 } },
+    };
+    const results = new Map<unknown, Map<object, unknown>>();
+    let computed = 0;
+    const recall = <K extends object, R>(key: K, compute: (key: K) => R): R => {
+      const known = results.get(compute) ?? new Map<object, unknown>();
+      results.set(compute, known);
+      if (!known.has(key)) {
+        computed += 1;
+        known.set(key, compute(key));
+      }
+      return known.get(key) as R;
+    };
+    const plain = validateCast(doc);
+    expect(plain.length).toBeGreaterThan(3);
+    expect(validateCast(doc, recall)).toEqual(plain);
+    const first = computed;
+    expect(first).toBeGreaterThan(0);
+    expect(validateCast(doc, recall)).toEqual(plain);
+    expect(computed).toBe(first);
+  });
+
   it("名前・性格・設定・タイトル（ストーリーのみ）が必須", () => {
     const doc = createEmptyCast();
     expect(messages(doc)).toEqual(

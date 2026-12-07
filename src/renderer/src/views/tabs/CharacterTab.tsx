@@ -1,5 +1,6 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 
+import type { ViewEvent } from "../../app/events";
 import type { CharacterSheetVM, CharacterTabVM, PartnerVM, ToneListVM } from "../../app/viewModels";
 import { Link } from "../chain";
 import { Allowance } from "../parts/Allowance";
@@ -21,7 +22,11 @@ import { IconPlus } from "../parts/icons";
 import { ImageField } from "../parts/ImageField";
 import { TextField } from "../parts/TextField";
 
-function Partner({ vm }: { vm: PartnerVM }) {
+function toCharacter(id: string): ViewEvent {
+  return { type: "editor/character", id };
+}
+
+const Partner = memo(function Partner({ vm }: { vm: PartnerVM }) {
   return (
     <Subsection title="パートナー設定" meta={<Counter vm={vm.counter} />}>
       <p className="note">
@@ -33,9 +38,9 @@ function Partner({ vm }: { vm: PartnerVM }) {
       ))}
     </Subsection>
   );
-}
+});
 
-function Tones({ vm }: { vm: ToneListVM }) {
+const Tones = memo(function Tones({ vm }: { vm: ToneListVM }) {
   return (
     <Subsection title="口調サンプル" meta={<span className="counter">{vm.meta}</span>}>
       <p className="note">口調例は基本の話し方の見本です。好感度の段階の話し方が優先されます。</p>
@@ -54,9 +59,9 @@ function Tones({ vm }: { vm: ToneListVM }) {
       <AddButton disabled={!vm.canAdd}>口調サンプルを追加</AddButton>
     </Subsection>
   );
-}
+});
 
-function Sheet({ vm }: { vm: CharacterSheetVM }) {
+const Sheet = memo(function Sheet({ vm }: { vm: CharacterSheetVM }) {
   return (
     <>
       {vm.removeLabel || vm.importTarget ? (
@@ -90,7 +95,7 @@ function Sheet({ vm }: { vm: CharacterSheetVM }) {
       </Disclosure>
     </>
   );
-}
+});
 
 export function CharacterTab({ vm }: { vm: CharacterTabVM }) {
   const allowances = (
@@ -127,7 +132,7 @@ export function CharacterTab({ vm }: { vm: CharacterTabVM }) {
         ) : null}
         {vm.castTabs ? (
           <div className="cast-bar">
-            <TabMeaning to={(id) => ({ type: "editor/character", id })}>
+            <TabMeaning to={toCharacter}>
               <CastTabs items={vm.castTabs.items} label="編集するキャラクター" />
             </TabMeaning>
             <div className="cast-bar-actions">

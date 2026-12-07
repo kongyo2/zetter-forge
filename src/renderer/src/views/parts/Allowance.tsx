@@ -1,10 +1,10 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, memo } from "react";
 
 import type { AllowanceVM } from "../../app/viewModels";
 import { toneClass } from "./basics";
 import { IconError, IconWarning } from "./icons";
 
-export function Allowance({ vm }: { vm: AllowanceVM }) {
+export const Allowance = memo(function Allowance({ vm }: { vm: AllowanceVM }) {
   return (
     <section className={`allowance${toneClass(vm.tone)}`} aria-label={`${vm.title}の字数`}>
       <h3 className="allowance-title">{vm.title}</h3>
@@ -61,4 +61,4 @@ export function Allowance({ vm }: { vm: AllowanceVM }) {
       {vm.note ? <p className="note">{vm.note}</p> : null}
     </section>
   );
-}
+});

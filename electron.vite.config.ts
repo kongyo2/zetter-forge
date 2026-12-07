@@ -25,7 +25,7 @@ export default defineConfig({
   },
   renderer: {
     resolve: { alias: { "@shared": shared } },
-    build: { outDir: "dist/renderer" },
+    build: { outDir: "dist/renderer", minify: true },
     plugins: [react(), strictCsp()],
   },
 });

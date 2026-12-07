@@ -1,18 +1,37 @@
 import { type CastDocument, type CastImage, imageSlots, isPendingImage } from "@shared/cast";
 
-export function canonicalJson(value: unknown): string {
-  const normalize = (item: unknown): unknown => {
-    if (Array.isArray(item)) return item.map(normalize);
-    if (item && typeof item === "object") {
-      return Object.fromEntries(
-        Object.keys(item)
-          .sort()
-          .map((key) => [key, normalize((item as Record<string, unknown>)[key])]),
-      );
-    }
-    return item;
-  };
-  return JSON.stringify(normalize(value));
+function isOmitted(value: unknown): boolean {
+  return value === undefined || typeof value === "function" || typeof value === "symbol";
+}
+
+function jsonValue(value: unknown): unknown {
+  if (isOmitted(value)) return null;
+  return typeof value === "number" && !Number.isFinite(value) ? null : value;
+}
+
+function sameEntries(left: object, right: object): boolean {
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  let written = 0;
+  for (const key of Object.keys(a)) {
+    if (isOmitted(a[key])) continue;
+    written += 1;
+    if (!Object.hasOwn(b, key) || isOmitted(b[key]) || !sameJson(a[key], b[key])) return false;
+  }
+  return written === Object.keys(b).filter((key) => !isOmitted(b[key])).length;
+}
+
+export function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  const a = jsonValue(left);
+  const b = jsonValue(right);
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (!Array.isArray(a) || !Array.isArray(b))
+    return !Array.isArray(a) && !Array.isArray(b) && sameEntries(a, b);
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) if (!sameJson(a[index], b[index])) return false;
+  return true;
 }
 
 export function mapImages(doc: CastDocument, map: (image: CastImage) => CastImage): void {
@@ -22,23 +41,15 @@ export function mapImages(doc: CastDocument, map: (image: CastImage) => CastImag
   }
 }
 
-function imageFiles(doc: CastDocument): string[] {
-  const files: string[] = [];
-  mapImages(structuredClone(doc), (image) => {
-    files.push(image.file);
-    return image;
-  });
-  return files;
-}
-
 export function usedPendingImages(
   doc: CastDocument,
   pendingImages: Readonly<Record<string, string>>,
 ): Record<string, string> {
   const used: Record<string, string> = {};
-  for (const file of imageFiles(doc)) {
-    const data = pendingImages[file];
-    if (data) used[file] = data;
+  for (const slot of imageSlots(doc)) {
+    const file = slot.get()?.file;
+    const data = file === undefined ? undefined : pendingImages[file];
+    if (file !== undefined && data) used[file] = data;
   }
   return used;
 }
