@@ -42,13 +42,7 @@ import {
 } from "./edits";
 import type { Effect } from "./effects";
 import type { AppEvent, FieldEvent, MemberSource } from "./events";
-import {
-  canonicalJson,
-  dropSavedImages,
-  mapImages,
-  savedImageFile,
-  usedPendingImages,
-} from "./session";
+import { dropSavedImages, mapImages, sameJson, savedImageFile, usedPendingImages } from "./session";
 import {
   type AppState,
   type ConfirmDialog,
@@ -468,7 +462,7 @@ function newSession(key: number, doc: CastDocument): Session {
     key,
     folder: null,
     doc,
-    savedJson: canonicalJson(doc),
+    saved: doc,
     dirty: false,
     revision: 0,
     imageUrls: {},
@@ -739,15 +733,14 @@ function saved(step: Step, token: number, result: SavedCast): void {
       Object.entries(session.pendingImages).filter(([key]) => !(key in result.replacedImages)),
     );
   }
-  const savedJson = canonicalJson(result.doc);
   const firstSave = session.folder !== result.folder;
   step.set({
     session: {
       ...session,
       folder: result.folder,
       doc,
-      savedJson,
-      dirty: canonicalJson(doc) !== savedJson,
+      saved: result.doc,
+      dirty: !sameJson(doc, result.doc),
       revision: session.revision + 1,
       imageUrls: result.imageUrls,
       pendingImages,
@@ -846,7 +839,7 @@ function withDoc(session: Session, doc: CastDocument, ui: SessionUi): Session {
     ...session,
     doc,
     revision: session.revision + 1,
-    dirty: canonicalJson(doc) !== session.savedJson,
+    dirty: !sameJson(doc, session.saved),
     ui,
   };
 }

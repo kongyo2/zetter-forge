@@ -14,9 +14,9 @@ import {
   affinityStageTextLength,
   duplicateStageIndexes,
   isIntegerWithin,
-  validateAffinityConfig,
 } from "@shared/validate";
 
+import { affinityErrorOf } from "../checks";
 import { castInk } from "../ink";
 import { memberLabel, selfLabel, stageLabel } from "../labels";
 import { AFFINITY_DEFAULT, type Path } from "../types";
@@ -143,7 +143,7 @@ function configVM(
     disabled: override
       ? toggle(["disabled"], "このキャラは好感度を使わない", value.enabled === false)
       : null,
-    error: validateAffinityConfig(value) || null,
+    error: affinityErrorOf(value) || null,
     ruler: ruler(value, current),
     stages,
     canAddStage: value.stages.length < LIMITS.affinityStages,
@@ -217,7 +217,7 @@ export function presentAffinity(ctx: Context): AffinityTabVM {
           ? {
               kind: "disabled",
               disabled: toggle(["disabled"], "このキャラは好感度を使わない", true),
-              error: validateAffinityConfig(value) || null,
+              error: affinityErrorOf(value) || null,
             }
           : { kind: "config", config: configVM(ctx, scope, value, isOverride, session.ui.stage) },
     },

@@ -56,11 +56,39 @@ export interface TransferGroup {
 
 export type TransferStatus = "skip" | "todo" | "done" | "changed";
 
-export function transferStatus(item: TransferItem, log: CopyLog): TransferStatus {
-  if (item.skip) return "skip";
+const hashesByLog = new WeakMap<CopyLog, Map<string, { value: string; hash: string }>>();
+
+function valueHash(item: TransferItem, log: CopyLog): string {
+  let hashes = hashesByLog.get(log);
+  if (!hashes) {
+    hashes = new Map();
+    hashesByLog.set(log, hashes);
+  }
+  const known = hashes.get(item.key);
+  if (known && known.value === item.value) {
+    known.value = item.value;
+    return known.hash;
+  }
+  const hash = textHash(item.value);
+  hashes.set(item.key, { value: item.value, hash });
+  return hash;
+}
+
+type CopyStatus = Exclude<TransferStatus, "skip">;
+
+const statuses = new WeakMap<TransferItem, { log: CopyLog; status: CopyStatus }>();
+
+export function copyStatus(item: TransferItem, log: CopyLog): CopyStatus {
+  const known = statuses.get(item);
+  if (known?.log === log) return known.status;
   const record = log[item.key];
-  if (!record) return "todo";
-  return record.hash === textHash(item.value) ? "done" : "changed";
+  const status = !record ? "todo" : record.hash === valueHash(item, log) ? "done" : "changed";
+  statuses.set(item, { log, status });
+  return status;
+}
+
+export function transferStatus(item: TransferItem, log: CopyLog): TransferStatus {
+  return item.skip ? "skip" : copyStatus(item, log);
 }
 
 export function isOutstanding(item: TransferItem, log: CopyLog): boolean {
@@ -86,10 +114,20 @@ function overNote(value: string, max: number, count = utf16Length): string[] {
     : [];
 }
 
+interface Block {
+  inputs: readonly unknown[];
+  items: readonly TransferItem[];
+  byKey: ReadonlyMap<string, TransferItem>;
+  section: string;
+}
+
 class Builder {
   readonly groups: TransferGroup[] = [];
+  readonly layers: ReadonlyMap<string, TransferItem>[] = [];
   private current: TransferGroup | null = null;
   private section = "";
+  private loose: Map<string, TransferItem> | null = null;
+  private inBlock = false;
 
   group(title: string, tab: EditorTab): void {
     this.current = { title, tab, items: [] };
@@ -154,18 +192,54 @@ class Builder {
     });
   }
 
+  block<K extends object>(
+    blocks: WeakMap<K, Block>,
+    key: K,
+    inputs: readonly unknown[],
+    add: () => void,
+  ): void {
+    const group = this.current;
+    if (!group) return;
+    let block = blocks.get(key);
+    if (block && block.inputs.every((input, index) => input === inputs[index])) {
+      group.items.push(...block.items);
+      this.section = block.section;
+    } else {
+      const from = group.items.length;
+      this.inBlock = true;
+      add();
+      this.inBlock = false;
+      const items = group.items.slice(from);
+      const byKey = new Map(items.map((item) => [item.key, item]));
+      block = { inputs, items, byKey, section: this.section };
+      blocks.set(key, block);
+    }
+    this.layers.push(block.byKey);
+    this.loose = null;
+  }
+
   private push(item: Omit<TransferItem, "key" | "tab" | "group" | "section">): void {
     const group = this.current;
     if (!group) return;
-    group.items.push({
+    const added: TransferItem = {
       ...item,
       key: pathText(item.path),
       tab: group.tab,
       group: group.title,
       section: this.section,
-    });
+    };
+    group.items.push(added);
+    if (this.inBlock) return;
+    if (!this.loose) {
+      this.loose = new Map();
+      this.layers.push(this.loose);
+    }
+    this.loose.set(added.key, added);
   }
 }
+
+const memberBlocks = new WeakMap<CastMember, Block>();
+const affinityBlocks = new WeakMap<AffinityConfig, Block>();
 
 const onOff = (value: boolean) => (value ? "オン" : "オフ");
 
@@ -226,14 +300,9 @@ function playGuideItems(builder: Builder, guide: PlayGuide): void {
   }
 }
 
-function memberItems(
-  builder: Builder,
-  doc: CastDocument,
-  member: CastMember,
-  first: boolean,
-): void {
+function memberItems(builder: Builder, member: CastMember, position: number, first: boolean): void {
   const base = ["members", member.id];
-  builder.sectionOf(`${memberOrdinal(doc.members.indexOf(member))}${quoted(member.name)}`);
+  builder.sectionOf(`${memberOrdinal(position)}${quoted(member.name)}`);
   builder.text([...base, "name"], "名前", member.name, {
     max: LIMITS.memberName,
     notes: first ? ["Zetter の「キャラクター追加」で人数分の枠を足してから写します。"] : [],
@@ -312,9 +381,23 @@ function affinityItems(
   });
 }
 
-function build(doc: CastDocument): TransferGroup[] {
+interface Built {
+  groups: TransferGroup[];
+  layers: readonly ReadonlyMap<string, TransferItem>[];
+}
+
+function build(doc: CastDocument): Built {
   const builder = new Builder();
   const story = doc.mode === "story";
+  const affinity = (
+    subject: string,
+    title: string,
+    config: AffinityConfig,
+    common: AffinityConfig | null,
+  ) =>
+    builder.block(affinityBlocks, config, [subject, title, common], () =>
+      affinityItems(builder, subject, title, config, common),
+    );
 
   builder.group("キャラクター", "character");
   builder.sectionOf("本人");
@@ -323,7 +406,13 @@ function build(doc: CastDocument): TransferGroup[] {
   builder.text(["cast", "persona"], "性格・設定", doc.persona, { max: LIMITS.settingsTotal });
   partnerItems(builder, ["cast"], doc.partnerSettings);
   toneItems(builder, ["cast"], doc.toneExamples);
-  sendableMembers(doc).forEach((member, index) => memberItems(builder, doc, member, index === 0));
+  sendableMembers(doc).forEach((member, index) => {
+    const position = doc.members.indexOf(member);
+    const first = index === 0;
+    builder.block(memberBlocks, member, [position, first], () =>
+      memberItems(builder, member, position, first),
+    );
+  });
 
   builder.group("体験設定", "experience");
   builder.sectionOf("");
@@ -391,13 +480,12 @@ function build(doc: CastDocument): TransferGroup[] {
   if (story && doc.affinity) {
     builder.group("好感度", "affinity");
     const common = doc.affinity.default;
-    affinityItems(builder, AFFINITY_DEFAULT, "共通設定", common, null);
+    affinity(AFFINITY_DEFAULT, "共通設定", common, null);
     const base = doc.affinity.overrides[AFFINITY_BASE_SUBJECT];
-    if (base)
-      affinityItems(builder, AFFINITY_BASE_SUBJECT, `${selfLabel(doc)}の個別設定`, base, common);
+    if (base) affinity(AFFINITY_BASE_SUBJECT, `${selfLabel(doc)}の個別設定`, base, common);
     for (const member of sendableMembers(doc)) {
       const config = doc.affinity.overrides[member.id];
-      if (config) affinityItems(builder, member.id, overrideTitle(member), config, common);
+      if (config) affinity(member.id, overrideTitle(member), config, common);
     }
   }
 
@@ -488,13 +576,29 @@ function build(doc: CastDocument): TransferGroup[] {
     doc.showTalkCount === DEFAULTS.showTalkCount,
   );
 
-  return builder.groups.filter((group) => group.items.length > 0);
+  return {
+    groups: builder.groups.filter((group) => group.items.length > 0),
+    layers: builder.layers,
+  };
 }
 
-export const transferGroups = perDocument(build);
+const built = perDocument(build);
 
-export function transferItems(doc: CastDocument): TransferItem[] {
-  return transferGroups(doc).flatMap((group) => group.items);
+export function transferGroups(doc: CastDocument): TransferGroup[] {
+  return built(doc).groups;
+}
+
+export const transferItems = perDocument((doc): TransferItem[] =>
+  transferGroups(doc).flatMap((group) => group.items),
+);
+
+export function transferItemAt(doc: CastDocument, key: string): TransferItem | null {
+  const { layers } = built(doc);
+  for (let index = layers.length - 1; index >= 0; index -= 1) {
+    const item = layers[index]?.get(key);
+    if (item) return item;
+  }
+  return null;
 }
 
 export function findTransferItem(doc: CastDocument, path: Path): TransferItem | null {

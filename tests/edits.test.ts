@@ -51,6 +51,163 @@ function extrasOf(result: EditResult) {
 
 const withAffinity = () => docOf(applyAdd(createEmptyCast(), ["affinity"]));
 
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+describe("書き換えは、元の文書に手を付けない", () => {
+  function frozenCast() {
+    const aoi = {
+      ...createEmptyMember(),
+      name: "葵",
+      profile: "妹",
+      toneExamples: [
+        { situation: "朝", example: "おはよう" },
+        { situation: "夜", example: "おやすみ" },
+      ],
+    };
+    const saku = { ...createEmptyMember(), name: "朔", profile: "幼なじみ" };
+    const persona = { ...createEmptyPersona(), name: "アキ" };
+    const doc = deepFreeze({
+      ...withAffinity(),
+      name: "灯里",
+      persona: "店主",
+      members: [aoi, saku],
+      toneExamples: [{ situation: "雨の日", example: "いらっしゃい" }],
+      introScript: [
+        { kind: "narration" as const, text: "雨。", speakerId: null },
+        { kind: "speech" as const, text: "やあ", speakerId: aoi.id },
+      ],
+      recommendedPersonas: [persona],
+      lorebooks: [
+        { id: "b1", title: "一冊目", note: "" },
+        { id: "b2", title: "二冊目", note: "" },
+      ],
+      tags: ["古書店", "雨"],
+      gallery: [{ file: "images/g.jpg", width: 1, height: 1, bytes: 1, id: "g1", blurred: false }],
+    });
+    return { doc, aoi, saku, persona };
+  }
+
+  it("どの操作も、凍らせた文書のまま行える", () => {
+    const { doc, aoi, saku, persona } = frozenCast();
+    const image = { file: "pending:img-1", width: 400, height: 400, bytes: 1 };
+    const stage = { stage: 0 };
+    const edits: (() => unknown)[] = [
+      () => applyInput(doc, ["cast", "persona"], "古書店の店主"),
+      () => applyInput(doc, ["cast", "mode"], "chat"),
+      () => applyInput(doc, ["members", aoi.id, "profile"], "妹。本が好き"),
+      () => applyInput(doc, ["cast", "partnerSettings", "freeform"], "自由"),
+      () => applyInput(doc, ["members", aoi.id, "toneExamples", 1, "example"], "またね"),
+      () => applyInput(doc, ["intro", 1, "text"], "こんにちは"),
+      () => applyInput(doc, ["intro", 1, "role"], "narration"),
+      () => applyInput(doc, ["intro", "first", "text"], "雨が降る。"),
+      () => applyInput(doc, ["playGuide", "world", "text"], "港町"),
+      () => applyInput(doc, ["personas", persona.id, "note"], "18歳"),
+      () => applyInput(doc, ["affinity", AFFINITY_DEFAULT, "minValue"], "5"),
+      () => applyInput(doc, ["affinity", AFFINITY_DEFAULT, "stages", 1, "freeText"], "少し近い"),
+      () => applyInput(doc, ["lorebooks", "b1", "note"], "メモ"),
+      () => applyInput(doc, ["tags", 0], "本"),
+      () => applyCheck(doc, ["cast", "public"], true),
+      () => applyCheck(doc, ["playGuide", "world", "hidden"], true),
+      () => applyCheck(doc, ["personas", persona.id, "useViewerName"], true),
+      () => applyCheck(doc, ["gallery", "g1", "blurred"], true),
+      () => applyCheck(doc, ["affinity", AFFINITY_DEFAULT, "showInChat"], false),
+      () => applyCheck(doc, ["affinity", aoi.id, "disabled"], true),
+      () =>
+        applyInsert(doc, ["cast", "partnerSettings", "dailyRoutine"], "朝", { start: 0, end: 0 }),
+      () => applyInsert(doc, ["intro", 0, "text"], USER_PLACEHOLDER, { start: 0, end: 0 }),
+      () => applyAdd(doc, ["members"]),
+      () => applyAdd(doc, ["cast", "toneExamples"]),
+      () => applyAdd(doc, ["intro"]),
+      () => applyAdd(doc, ["personas"]),
+      () => applyAdd(doc, ["lorebooks"]),
+      () => applyAdd(doc, ["tags"]),
+      () => applyAdd(doc, ["affinity", aoi.id]),
+      () => applyAdd(doc, ["affinity", AFFINITY_DEFAULT, "stages"]),
+      () => applyRemove(doc, ["gallery", "g1"], stage),
+      () => applyRemove(doc, ["members", aoi.id, "toneExamples", 0], stage),
+      () => applyRemove(doc, ["intro", 0], stage),
+      () => applyRemove(doc, ["personas", persona.id], stage),
+      () => applyRemove(doc, ["lorebooks", "b1"], stage),
+      () => applyRemove(doc, ["tags", 1], stage),
+      () => applyRemove(doc, ["affinity", AFFINITY_DEFAULT, "stages", 0], stage),
+      () => applyMove(doc, ["members", aoi.id, "toneExamples", 0], 1),
+      () => applyMove(doc, ["intro", 1], -1),
+      () => applyMove(doc, ["lorebooks", "b2"], -1),
+      () => applyCommit(doc, ["affinity", AFFINITY_DEFAULT, "stages", 2, "startValue"], stage),
+      () => placeImage(doc, ["gallery"], image),
+      () => placeImage(doc, ["members", saku.id, "avatar"], image),
+      () => placeImage(doc, ["cast", "cover"], image),
+      () => removeMemberById(doc, aoi.id),
+      () => removeAffinity(doc),
+      () => trimIntro(doc),
+      () => importMember(doc, null, doc, image).result,
+      () => importMember(doc, saku.id, doc, null).result,
+    ];
+    for (const run of edits) {
+      const result = run() as EditResult;
+      expect(docOf(result)).not.toBe(doc);
+    }
+  });
+
+  it("書き換えていない枝は、元の文書のものをそのまま使い回す", () => {
+    const { doc, aoi, saku } = frozenCast();
+    const persona = docOf(applyInput(doc, ["cast", "persona"], "古書店の店主"));
+    expect(persona.members).toBe(doc.members);
+    expect(persona.partnerSettings).toBe(doc.partnerSettings);
+    expect(persona.playGuide).toBe(doc.playGuide);
+    expect(persona.affinity).toBe(doc.affinity);
+    expect(persona.introScript).toBe(doc.introScript);
+
+    const profile = docOf(applyInput(doc, ["members", aoi.id, "profile"], "妹。本が好き"));
+    expect(profile.members[0]).not.toBe(aoi);
+    expect(profile.members[0]?.toneExamples).toBe(aoi.toneExamples);
+    expect(profile.members[0]?.partnerSettings).toBe(aoi.partnerSettings);
+    expect(profile.members[1]).toBe(saku);
+    expect(profile.affinity).toBe(doc.affinity);
+
+    const tone = docOf(
+      applyInput(doc, ["members", aoi.id, "toneExamples", 1, "example"], "またね"),
+    );
+    expect(tone.members[0]?.toneExamples[0]).toBe(aoi.toneExamples[0]);
+    expect(tone.members[1]).toBe(saku);
+    expect(tone.toneExamples).toBe(doc.toneExamples);
+
+    const stage = docOf(
+      applyInput(doc, ["affinity", AFFINITY_DEFAULT, "stages", 1, "freeText"], "少し近い"),
+    );
+    expect(stage.affinity?.default.stages[0]).toBe(doc.affinity?.default.stages[0]);
+    expect(stage.affinity?.overrides).toBe(doc.affinity?.overrides);
+    expect(stage.members).toBe(doc.members);
+
+    const added = docOf(applyAdd(doc, ["members"]));
+    expect(added.members.slice(0, 2)).toEqual([aoi, saku]);
+    expect(added.members[0]).toBe(aoi);
+
+    const imported = docOf(importMember(doc, saku.id, doc, null).result);
+    expect(imported.members[0]).toBe(aoi);
+    expect(imported.members[1]).not.toBe(saku);
+    expect(imported.introScript).toBe(doc.introScript);
+  });
+
+  it("オブジェクトがもともと持っている名前（constructor など）を場所に書かれても、何もしない", () => {
+    const { doc } = frozenCast();
+    expect(applyInput(doc, ["affinity", "constructor", "itemName"], "x")).toBeNull();
+    expect(applyInput(doc, ["affinity", "__proto__", "itemName"], "x")).toBeNull();
+    expect(applyCheck(doc, ["affinity", "toString", "showInChat"], true)).toBeNull();
+    expect(applyCheck(doc, ["cast", "constructor"], true)).toBeNull();
+    expect(applyCheck(doc, ["cast", "toString"], true)).toBeNull();
+    expect(applyAdd(doc, ["affinity", "constructor", "stages"])).toBeNull();
+    expect(applyRemove(doc, ["affinity", "constructor"], { stage: 0 })).toBeNull();
+    expect(Object.hasOwn(Object.prototype, "itemName")).toBe(false);
+  });
+});
+
 describe("文字の書き換え", () => {
   it("本人と登場人物の欄を、場所で書き分ける", () => {
     const member = createEmptyMember();

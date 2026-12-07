@@ -2,6 +2,7 @@ import type Cropper from "cropperjs";
 import {
   type ReactNode,
   type SyntheticEvent,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -303,7 +304,7 @@ function SettingsDialog({ vm }: { vm: SettingsDialogVM }) {
   );
 }
 
-export function Dialog({ vm }: { vm: DialogVM }) {
+export const Dialog = memo(function Dialog({ vm }: { vm: DialogVM }) {
   switch (vm.kind) {
     case "confirm":
       return <ConfirmDialog key={vm.id} vm={vm} />;
@@ -314,4 +315,4 @@ export function Dialog({ vm }: { vm: DialogVM }) {
     case "import":
       return <ImportDialog vm={vm} />;
   }
-}
+});

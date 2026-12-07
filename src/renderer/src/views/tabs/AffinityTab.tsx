@@ -1,3 +1,6 @@
+import { memo } from "react";
+
+import type { ViewEvent } from "../../app/events";
 import type { AffinityConfigVM, AffinityTabVM, RulerVM, StageVM } from "../../app/viewModels";
 import { Link, useEmit } from "../chain";
 import {
@@ -14,6 +17,10 @@ import {
 import { IconError } from "../parts/icons";
 import { TextField } from "../parts/TextField";
 
+function toSubject(key: string): ViewEvent {
+  return { type: "editor/subject", key };
+}
+
 function ResetToCommon() {
   return (
     <EmitButton event={{ type: "remove", path: [] }} className="btn btn-plain">
@@ -22,7 +29,7 @@ function ResetToCommon() {
   );
 }
 
-function Ruler({ vm }: { vm: RulerVM }) {
+const Ruler = memo(function Ruler({ vm }: { vm: RulerVM }) {
   const emit = useEmit();
   return (
     <figure className="ruler">
@@ -57,9 +64,9 @@ function Ruler({ vm }: { vm: RulerVM }) {
       <figcaption className="visually-hidden">{vm.caption}</figcaption>
     </figure>
   );
-}
+});
 
-function Stage({ vm }: { vm: StageVM }) {
+const Stage = memo(function Stage({ vm }: { vm: StageVM }) {
   const emit = useEmit();
   return (
     <li className={vm.open ? "stage is-open" : "stage"}>
@@ -81,7 +88,7 @@ function Stage({ vm }: { vm: StageVM }) {
       ) : null}
     </li>
   );
-}
+});
 
 function StageBody({ vm }: { vm: StageVM }) {
   return (
@@ -181,7 +188,7 @@ function Affinity({ vm }: { vm: AffinityTabVM }) {
             {notice}
           </Section>
           <div className="cast-desk">
-            <TabMeaning to={(key) => ({ type: "editor/subject", key })}>
+            <TabMeaning to={toSubject}>
               <CastTabs
                 items={vm.setup.subjects}
                 label="好感度の設定対象"

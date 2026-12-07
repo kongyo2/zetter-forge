@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -146,16 +147,16 @@ export function toneClass(tone: CounterVM["tone"]): string {
   return tone === "over" ? " is-over" : tone === "near" ? " is-near" : "";
 }
 
-export function Counter({ vm }: { vm: CounterVM }) {
+export const Counter = memo(function Counter({ vm }: { vm: CounterVM }) {
   return (
     <span className={`counter${toneClass(vm.tone)}`}>
       {vm.text}
       {vm.aside ? <span className="counter-aside">{vm.aside}</span> : null}
     </span>
   );
-}
+});
 
-export function Toggle({ vm }: { vm: ToggleVM }) {
+export const Toggle = memo(function Toggle({ vm }: { vm: ToggleVM }) {
   const emit = useEmit();
   return (
     <label className={vm.disabled ? "toggle is-disabled" : "toggle"}>
@@ -175,9 +176,15 @@ export function Toggle({ vm }: { vm: ToggleVM }) {
       </span>
     </label>
   );
-}
+});
 
-export function Select({ vm, className }: { vm: SelectVM; className?: string }) {
+export const Select = memo(function Select({
+  vm,
+  className,
+}: {
+  vm: SelectVM;
+  className?: string;
+}) {
   const emit = useEmit();
   const groups: { group: string | null; options: SelectVM["options"] }[] = [];
   for (const option of vm.options) {
@@ -209,7 +216,7 @@ export function Select({ vm, className }: { vm: SelectVM; className?: string }) 
       )}
     </select>
   );
-}
+});
 
 export function Disclosure({
   summary,
@@ -247,7 +254,13 @@ function Avatar({ vm, size = "medium" }: { vm: AvatarVM; size?: "small" | "mediu
       aria-hidden="true"
     >
       {vm.src ? (
-        <img src={vm.src} alt="" className={vm.blurred ? "is-blurred" : undefined} />
+        <img
+          src={vm.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className={vm.blurred ? "is-blurred" : undefined}
+        />
       ) : (
         vm.initial
       )}
@@ -282,7 +295,7 @@ export function CastLine({
   );
 }
 
-export function MoveButtons({ vm }: { vm: MoveVM }) {
+export const MoveButtons = memo(function MoveButtons({ vm }: { vm: MoveVM }) {
   return (
     <div className="row-actions">
       <EmitButton
@@ -315,7 +328,7 @@ export function MoveButtons({ vm }: { vm: MoveVM }) {
       ) : null}
     </div>
   );
-}
+});
 
 export function RowList<Row>({
   rows,
@@ -407,7 +420,7 @@ export function ShowFileButton({ path = [], title }: { path?: Path; title?: stri
 
 const FLASH_MS = 1600;
 
-export function CopyButton({
+export const CopyButton = memo(function CopyButton({
   vm,
   name,
   label = "コピー",
@@ -445,7 +458,7 @@ export function CopyButton({
       <span>{text}</span>
     </button>
   );
-}
+});
 
 const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "Home", "End"]);
 
@@ -507,7 +520,7 @@ export function TabList<T extends { id: string; domId: string; selected: boolean
   );
 }
 
-export function CastTabs({
+export const CastTabs = memo(function CastTabs({
   items,
   label,
   controls,
@@ -535,7 +548,7 @@ export function CastTabs({
       )}
     </TabList>
   );
-}
+});
 
 export function TabMeaning({
   to,

@@ -4,7 +4,7 @@ import { formatCount, utf16Length } from "@shared/text";
 
 import { savedImageFile } from "../session";
 import type { AppState, Session } from "../state";
-import { type TransferItem, transferItems, transferStatus } from "../transfer";
+import { type TransferItem, copyStatus, transferItemAt } from "../transfer";
 import type {
   AvatarVM,
   CopyVM,
@@ -20,12 +20,10 @@ export interface Context {
   state: AppState;
   session: Session;
   doc: CastDocument;
-  items: ReadonlyMap<string, TransferItem>;
 }
 
 export function makeContext(state: AppState, session: Session): Context {
-  const items = new Map(transferItems(session.doc).map((item) => [item.key, item]));
-  return { state, session, doc: session.doc, items };
+  return { state, session, doc: session.doc };
 }
 
 export function meterTone(length: number, max: number): CounterVM["tone"] {
@@ -61,21 +59,45 @@ export function flashOf(ctx: Context, key: string): number | null {
 }
 
 export function copyVM(ctx: Context, path: Path): CopyVM | null {
-  const item = ctx.items.get(pathText(path));
-  if (!item || item.kind === "setting" || item.skip === "empty") return null;
-  if (item.kind === "image" && !savedImageFile(ctx.session.folder, item.image)) return null;
-  const status = transferStatus({ ...item, skip: null }, ctx.session.copyLog);
-  const what = item.kind === "image" ? "ファイルの場所" : "内容";
+  const item = transferItemAt(ctx.doc, pathText(path));
+  return item ? itemCopyVM(ctx, item) : null;
+}
+
+function copyButton(what: string, state: CopyVM["state"], flash: number | null): CopyVM {
   return {
-    state: status === "done" ? "done" : status === "changed" ? "changed" : "todo",
+    state,
     title:
-      status === "done"
+      state === "done"
         ? `コピー済み（もう一度${what}をコピー）`
-        : status === "changed"
+        : state === "changed"
           ? `コピーしたあとに書き換えました（${what}をコピーし直す）`
           : `Zetter に貼るために${what}をコピー`,
-    flash: flashOf(ctx, item.key),
+    flash,
   };
+}
+
+function restingCopyButtons(what: string): Record<CopyVM["state"], CopyVM> {
+  return {
+    todo: copyButton(what, "todo", null),
+    done: copyButton(what, "done", null),
+    changed: copyButton(what, "changed", null),
+  };
+}
+
+const COPY_WHAT = { text: "内容", image: "ファイルの場所" } as const;
+const RESTING_COPY_BUTTONS = {
+  text: restingCopyButtons(COPY_WHAT.text),
+  image: restingCopyButtons(COPY_WHAT.image),
+};
+
+export function itemCopyVM(ctx: Context, item: TransferItem): CopyVM | null {
+  if (item.kind === "setting" || item.skip === "empty") return null;
+  if (item.kind === "image" && !savedImageFile(ctx.session.folder, item.image)) return null;
+  const state = copyStatus(item, ctx.session.copyLog);
+  const flash = flashOf(ctx, item.key);
+  return flash === null
+    ? RESTING_COPY_BUTTONS[item.kind][state]
+    : copyButton(COPY_WHAT[item.kind], state, flash);
 }
 
 function focusVM(ctx: Context, path: Path): FocusVM | null {

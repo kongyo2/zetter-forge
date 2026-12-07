@@ -1,6 +1,7 @@
 import { formatCount, utf16Length } from "@shared/text";
 
 import { isZetterUrl } from "../machine";
+import { share } from "../memo";
 import {
   type TransferItem,
   isCopyable,
@@ -9,7 +10,7 @@ import {
   transferStatus,
 } from "../transfer";
 import type { TransferItemVM, TransferTabVM } from "../viewModels";
-import { type Context, copyVM, flashOf, imageSrc } from "./common";
+import { type Context, flashOf, imageSrc, itemCopyVM } from "./common";
 
 const STATUS_LABELS = {
   skip: "",
@@ -26,8 +27,9 @@ function preview(item: TransferItem): string {
   return flat.length > PREVIEW_LENGTH ? `${flat.slice(0, PREVIEW_LENGTH)}…` : flat;
 }
 
-function itemVM(ctx: Context, item: TransferItem): TransferItemVM {
-  const status = transferStatus(item, ctx.session.copyLog);
+type Fixed = Omit<TransferItemVM, "status" | "statusLabel" | "copy" | "thumbnail" | "flash">;
+
+function fixedParts(item: TransferItem): Fixed {
   return {
     key: item.key,
     path: item.path,
@@ -35,16 +37,33 @@ function itemVM(ctx: Context, item: TransferItem): TransferItemVM {
     kind: item.kind,
     preview: preview(item),
     length: item.kind === "text" && !item.skip ? `${formatCount(utf16Length(item.value))}字` : null,
-    status,
-    statusLabel: STATUS_LABELS[status],
     skipLabel:
       item.skip === "empty" ? "空（何もしない）" : item.skip === "default" ? "既定のまま" : null,
     notes: item.notes,
-    copy: isCopyable(item) ? copyVM(ctx, item.path) : null,
     canShowFile: item.kind === "image" && isCopyable(item),
-    thumbnail: item.kind === "image" ? imageSrc(ctx.session, item.image) : null,
-    flash: flashOf(ctx, item.key),
   };
+}
+
+const shownItems = new WeakMap<TransferItem, TransferItemVM>();
+
+function itemVM(ctx: Context, item: TransferItem): TransferItemVM {
+  const shown = shownItems.get(item);
+  const status = transferStatus(item, ctx.session.copyLog);
+  const copy = share(shown?.copy, isCopyable(item) ? itemCopyVM(ctx, item) : null);
+  const thumbnail = item.kind === "image" ? imageSrc(ctx.session, item.image) : null;
+  const flash = flashOf(ctx, item.key);
+  if (
+    shown &&
+    shown.status === status &&
+    shown.copy === copy &&
+    shown.thumbnail === thumbnail &&
+    shown.flash === flash
+  )
+    return shown;
+  const fixed: Fixed = shown ?? fixedParts(item);
+  const vm = { ...fixed, status, statusLabel: STATUS_LABELS[status], copy, thumbnail, flash };
+  shownItems.set(item, vm);
+  return vm;
 }
 
 export function presentTransfer(ctx: Context): TransferTabVM {

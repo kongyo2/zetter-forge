@@ -675,10 +675,19 @@ export function sortAffinityStages(config: AffinityConfig): void {
   config.stages.splice(0, config.stages.length, first as AffinityStage, ...rest);
 }
 
-export function removeMember(doc: CastDocument, memberId: string): void {
-  doc.members = doc.members.filter((member) => member.id !== memberId);
-  for (const part of doc.introScript) {
-    if (part.speakerId === memberId) part.speakerId = null;
-  }
-  if (doc.affinity) delete doc.affinity.overrides[memberId];
+export function removeMember(doc: CastDocument, memberId: string): CastDocument {
+  const { affinity } = doc;
+  return {
+    ...doc,
+    members: doc.members.filter((member) => member.id !== memberId),
+    introScript: doc.introScript.map((part) =>
+      part.speakerId === memberId ? { ...part, speakerId: null } : part,
+    ),
+    affinity: affinity && {
+      ...affinity,
+      overrides: Object.fromEntries(
+        Object.entries(affinity.overrides).filter(([subject]) => subject !== memberId),
+      ),
+    },
+  };
 }

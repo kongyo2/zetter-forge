@@ -196,9 +196,12 @@ h3 {
 
 /* ---------- layout ---------- */
 
+/* 行の高さは窓の高さで決める。行を書かずに auto のままにすると、1 文字打つたびに、一覧と編集画面を
+   中身の高さで測り直してから並べ直すことになる（キャストの数と文章の量だけ遅くなる） */
 .app {
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
@@ -660,11 +663,13 @@ h3 {
   color: var(--text-2);
 }
 
+/* 行の高さは .app と同じ理由で、中身ではなく残りの高さで決める */
 .editor-body {
   position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: minmax(0, 1fr) 312px;
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -2249,6 +2254,8 @@ h3 {
 }
 
 /* 済みは緑、書き換えたものは黄土の傍線 */
+/* 項目は登場人物と好感度の段階の数だけ増える（多いと千を超える）。画面の外にある項目は、
+   スクロールして近づくまで並べない。高さは、一度並べたらその高さを、まだなら目安を使う */
 .transfer-item {
   display: flex;
   flex-direction: column;
@@ -2256,6 +2263,8 @@ h3 {
   padding: 10px 6px 10px 12px;
   border-bottom: 1px solid var(--rule);
   box-shadow: inset 3px 0 0 transparent;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 84px;
 }
 
 .transfer-item.is-done {

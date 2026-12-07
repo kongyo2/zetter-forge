@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 
 import type { TransferItemVM, TransferTabVM } from "../../app/viewModels";
-import { Link, useEmit } from "../chain";
+import { useEmit } from "../chain";
 import { CopyButton, EmitButton, MiniCheck, Section, ShowFileButton } from "../parts/basics";
 import { IconCheck, IconWarning } from "../parts/icons";
 
-function Item({ vm }: { vm: TransferItemVM }) {
+const Item = memo(function Item({ vm }: { vm: TransferItemVM }) {
   const emit = useEmit();
   const ref = useRef<HTMLLIElement | null>(null);
   useLayoutEffect(() => {
@@ -27,7 +27,15 @@ function Item({ vm }: { vm: TransferItemVM }) {
       </div>
       {vm.status !== "skip" ? (
         <div className="transfer-body">
-          {vm.thumbnail ? <img className="transfer-thumb" src={vm.thumbnail} alt="" /> : null}
+          {vm.thumbnail ? (
+            <img
+              className="transfer-thumb"
+              src={vm.thumbnail}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+          ) : null}
           <p className={vm.kind === "text" ? "transfer-preview is-text" : "transfer-preview"}>
             {vm.kind === "setting" ? <strong>{vm.preview}</strong> : vm.preview}
             {vm.length ? <span className="transfer-length">{vm.length}</span> : null}
@@ -36,15 +44,15 @@ function Item({ vm }: { vm: TransferItemVM }) {
             {vm.copy ? (
               <CopyButton
                 vm={vm.copy}
-                name={[]}
+                name={vm.path}
                 label={vm.kind === "image" ? "場所をコピー" : "コピー"}
               />
             ) : null}
-            {vm.canShowFile ? <ShowFileButton /> : null}
+            {vm.canShowFile ? <ShowFileButton path={vm.path} /> : null}
             {vm.kind === "setting" ? (
               <MiniCheck
                 checked={done}
-                onChange={(checked) => emit({ type: "mark", path: [], done: checked })}
+                onChange={(checked) => emit({ type: "mark", path: vm.path, done: checked })}
               >
                 設定した
               </MiniCheck>
@@ -61,7 +69,7 @@ function Item({ vm }: { vm: TransferItemVM }) {
       ) : null}
     </li>
   );
-}
+});
 
 export function TransferTab({ vm }: { vm: TransferTabVM }) {
   return (
@@ -102,9 +110,7 @@ export function TransferTab({ vm }: { vm: TransferTabVM }) {
               {section.title ? <h3 className="transfer-section-title">{section.title}</h3> : null}
               <ol className="transfer-list">
                 {section.items.map((item) => (
-                  <Link key={item.key} scope={item.path}>
-                    <Item vm={item} />
-                  </Link>
+                  <Item key={item.key} vm={item} />
                 ))}
               </ol>
             </div>

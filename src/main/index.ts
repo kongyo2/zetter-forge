@@ -20,6 +20,7 @@ import {
   MCP_PORT_MAX,
   MCP_PORT_MIN,
   type McpInfo,
+  type McpSettings,
   isMcpSettings,
 } from "@shared/mcp";
 import type { RemoteReply, RemoteRequest } from "@shared/remote";
@@ -52,7 +53,7 @@ import {
   summarize,
   writeCopyLog,
 } from "./library";
-import { McpHost, createZetterServer } from "./mcp";
+import type { McpHost } from "./mcp";
 import { type AppSettings, readSettings, writeSettings } from "./settings";
 
 const APP_NAME = "Zetter Forge";
@@ -110,16 +111,30 @@ function askScreen(request: RemoteRequest): Promise<RemoteReply> {
   return next;
 }
 
-const mcpHost = new McpHost(() =>
-  createZetterServer({
-    version: app.getVersion(),
-    libraryRoot: () => settings.libraryRoot,
-    remote: askScreen,
-  }),
-);
+let mcpHost: Promise<McpHost> | null = null;
+
+function startMcpHost(): Promise<McpHost> {
+  mcpHost ??= import("./mcp").then(
+    ({ McpHost: Host, createZetterServer }) =>
+      new Host(() =>
+        createZetterServer({
+          version: app.getVersion(),
+          libraryRoot: () => settings.libraryRoot,
+          remote: askScreen,
+        }),
+      ),
+  );
+  return mcpHost;
+}
+
+async function applyMcp(next: McpSettings): Promise<void> {
+  if (!next.enabled && !mcpHost) return;
+  await (await startMcpHost()).apply(next);
+}
 
 async function mcpInfo(): Promise<McpInfo> {
-  return { settings: settings.mcp, status: await mcpHost.status() };
+  const status = mcpHost ? await (await mcpHost).status() : ({ state: "off" } as const);
+  return { settings: settings.mcp, status };
 }
 
 function imageUrl(folder: string, relative: string): string {
@@ -248,7 +263,7 @@ function registerIpc(): void {
     const updated: AppSettings = { ...settings, mcp: { enabled: next.enabled, port: next.port } };
     await writeSettings(settingsFile(), updated);
     settings = updated;
-    await mcpHost.apply(settings.mcp);
+    await applyMcp(settings.mcp);
     return mcpInfo();
   });
   ipcMain.on("remote:ready", (event) => {
@@ -437,7 +452,7 @@ async function start(): Promise<void> {
   registerImageProtocol();
   registerIpc();
   buildMenu();
-  mcpHost.apply(settings.mcp).catch((error: unknown) => console.error("[mcp]", error));
+  applyMcp(settings.mcp).catch((error: unknown) => console.error("[mcp]", error));
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -460,7 +475,7 @@ if (app.requestSingleInstanceLock()) {
   app.on("window-all-closed", () => {
     if (process.platform !== "darwin") app.quit();
   });
-  app.on("will-quit", () => void mcpHost.close());
+  app.on("will-quit", () => void mcpHost?.then((host) => host.close()));
 } else {
   app.quit();
 }

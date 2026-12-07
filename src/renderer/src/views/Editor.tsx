@@ -1,5 +1,6 @@
-import { type KeyboardEvent, type RefObject, useEffect, useRef } from "react";
+import { type KeyboardEvent, type RefObject, memo, useEffect, useRef } from "react";
 
+import type { ViewEvent } from "../app/events";
 import type { ChecksVM, EditorVM, PanelVM } from "../app/viewModels";
 import { useEmit } from "./chain";
 import { EmitButton, TabList, TabMeaning } from "./parts/basics";
@@ -18,7 +19,11 @@ const LEVEL_ICONS = {
   info: <IconInfo />,
 };
 
-function Panel({ vm }: { vm: PanelVM }) {
+function toTab(id: string): ViewEvent {
+  return { type: "editor/tab", tab: id as EditorVM["tab"] };
+}
+
+const Panel = memo(function Panel({ vm }: { vm: PanelVM }) {
   switch (vm.tab) {
     case "character":
       return <CharacterTab vm={vm.vm} />;
@@ -35,9 +40,9 @@ function Panel({ vm }: { vm: PanelVM }) {
     case "transfer":
       return <TransferTab vm={vm.vm} />;
   }
-}
+});
 
-function Checks({
+const Checks = memo(function Checks({
   vm,
   panelRef,
   closeRef,
@@ -105,9 +110,9 @@ function Checks({
       ))}
     </aside>
   );
-}
+});
 
-export function Editor({ vm }: { vm: EditorVM }) {
+export const Editor = memo(function Editor({ vm }: { vm: EditorVM }) {
   const emit = useEmit();
   const toggleRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -186,7 +191,7 @@ export function Editor({ vm }: { vm: EditorVM }) {
           {notice}
         </p>
       ))}
-      <TabMeaning to={(id) => ({ type: "editor/tab", tab: id as EditorVM["tab"] })}>
+      <TabMeaning to={toTab}>
         <TabList
           items={vm.tabs.map((tab) => ({ ...tab, domId: `editor-tab-${tab.id}` }))}
           label="設定の種類"
@@ -226,4 +231,4 @@ export function Editor({ vm }: { vm: EditorVM }) {
       </div>
     </div>
   );
-}
+});

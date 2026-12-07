@@ -78,6 +78,14 @@ export function toneExamplesLength(list: readonly ToneExample[]): number {
   );
 }
 
+function sendableToneLength(list: readonly ToneExample[]): number {
+  return toneExamplesLength(sendableToneExamples(list));
+}
+
+export type Recall = <K extends object, R>(key: K, compute: (key: K) => R) => R;
+
+const computeEachTime: Recall = (key, compute) => compute(key);
+
 export function toneShares(doc: CastDocument): UsageShare[] {
   return sharesOf(doc, toneExamplesLength(doc.toneExamples), (member) =>
     toneExamplesLength(member.toneExamples),
@@ -123,6 +131,7 @@ export function limitPartnerSettingsValue(
 ): string {
   const others = { ...settings, [field]: "" };
   const available = Math.max(0, LIMITS.partnerSettingsTotal - partnerSettingsLength(others));
+  if (codePointLength(value) <= available) return value;
   const previous = Array.from(settings[field]);
   const next = Array.from(value);
   let prefix = 0;
@@ -247,20 +256,14 @@ function toneIssues(
   });
 }
 
-function partnerIssues(
-  owner: string,
-  base: Path,
-  settings: PartnerSettings,
-  issues: CastIssue[],
-): void {
-  const total = partnerSettingsLength(settings);
+function partnerIssues(owner: string, base: Path, total: number, issues: CastIssue[]): void {
   if (total > LIMITS.partnerSettingsTotal) {
     const message = `${owner}のパートナー設定は合計${formatCount(LIMITS.partnerSettingsTotal)}字までです（いまは${formatCount(total)}字）。`;
     issues.push(issue("error", "character", message, [...base, "partnerSettings", "dailyRoutine"]));
   }
 }
 
-export function validateCast(doc: CastDocument): CastIssue[] {
+export function validateCast(doc: CastDocument, recall: Recall = computeEachTime): CastIssue[] {
   const issues: CastIssue[] = [];
   const story = doc.mode === "story";
   const members = sendableMembers(doc);
@@ -286,7 +289,7 @@ export function validateCast(doc: CastDocument): CastIssue[] {
   }
   if (story) {
     for (const member of doc.members) {
-      if (!members.includes(member) && partnerSettingsLength(member.partnerSettings) > 0) {
+      if (!members.includes(member) && recall(member.partnerSettings, partnerSettingsLength) > 0) {
         const message =
           "名前も性格・設定もない登場人物は、パートナー設定だけ書いても Zetter では保存されません。";
         issues.push(issue("warning", "character", message, ["members", member.id, "name"]));
@@ -303,19 +306,20 @@ export function validateCast(doc: CastDocument): CastIssue[] {
     issues.push(issue("error", "character", message, ["cast", "persona"]));
   }
   const toneTotal = members.reduce(
-    (sum, member) => sum + toneExamplesLength(sendableToneExamples(member.toneExamples)),
-    toneExamplesLength(sendableToneExamples(doc.toneExamples)),
+    (sum, member) => sum + recall(member.toneExamples, sendableToneLength),
+    recall(doc.toneExamples, sendableToneLength),
   );
   if (toneTotal > LIMITS.toneTotal) {
     const message = `口調サンプルは全員の合計で${overTotal(toneTotal, LIMITS.toneTotal)}誰の口調サンプルを削るかはお任せします。`;
     issues.push(issue("error", "character", message));
   }
   toneIssues("本人", ["cast"], doc.toneExamples, issues);
-  partnerIssues("本人", ["cast"], doc.partnerSettings, issues);
+  partnerIssues("本人", ["cast"], recall(doc.partnerSettings, partnerSettingsLength), issues);
   for (const member of members) {
     const owner = quoted(member.name) || "名前のない登場人物";
-    toneIssues(owner, ["members", member.id], member.toneExamples, issues);
-    partnerIssues(owner, ["members", member.id], member.partnerSettings, issues);
+    const base = ["members", member.id];
+    toneIssues(owner, base, member.toneExamples, issues);
+    partnerIssues(owner, base, recall(member.partnerSettings, partnerSettingsLength), issues);
   }
 
   if (story) {
@@ -411,7 +415,7 @@ export function validateCast(doc: CastDocument): CastIssue[] {
     const { overrides } = doc.affinity;
     const suffix = story ? "" : "（雑談モードでは効きません）";
     const checkConfig = (key: string, config: AffinityConfig | undefined, prefix: string) => {
-      const error = config ? validateAffinityConfig(config) : "";
+      const error = config ? recall(config, validateAffinityConfig) : "";
       if (error)
         issues.push(issue("error", "affinity", `${prefix}${error}${suffix}`, ["affinity", key]));
     };
